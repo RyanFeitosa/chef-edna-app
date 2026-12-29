@@ -158,9 +158,6 @@ export default function Shell({ page, onLogout }: { page: string; onLogout: () =
           <button onClick={() => go('painel')} aria-label="Chef Edna Francysca, início" className={`mb-8 ${wide ? 'px-2' : 'grid place-items-center'}`}>
             {wide ? <Logo dark /> : <span className="w-11 h-11 rounded-full bg-[var(--rail-hover)] grid place-items-center"><HatIcon size={26} /></span>}
           </button>
-          {wide
-            ? <button onClick={() => setSearch(true)} aria-label="Buscar ferramentas, clientes, pratos e documentos" className="mb-5 w-full h-11 rounded-full bg-[var(--rail-hover)] hover:brightness-110 text-[var(--rail-ink)] flex items-center gap-2.5 px-4 text-sm text-left transition-colors"><Search size={16} className="shrink-0" /><span className="flex-1 truncate">Buscar no app…</span><kbd className="text-[.65rem] rounded bg-[var(--rail-hover)] px-1.5 py-0.5">/</kbd></button>
-            : <button onClick={() => setSearch(true)} aria-label="Buscar" title="Buscar" className="mb-4 side-item rounded-xl flex flex-col items-center justify-center gap-1 py-2.5"><Search size={21} strokeWidth={1.7} />{labels && <span className="text-[.66rem] leading-none">Buscar</span>}</button>}
           {wide && <p className="nav-label mb-2.5">Menu principal</p>}
           <nav className="flex flex-col gap-1 shrink-0" aria-label="ERP">{PAGES.map(navBtn)}</nav>
           <div className="mt-auto pt-6 flex flex-col gap-1 shrink-0">
