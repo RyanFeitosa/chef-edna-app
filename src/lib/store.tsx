@@ -62,7 +62,9 @@ export interface Doc {
   customOff?: { cliente?: boolean; cozinha?: boolean }
 }
 /** Ficha do cliente */
-export interface Client { id: string; name: string; phone: string; email: string; doc: string; address: string; birthday: string; origin: string; notes: string; created: string }
+export interface Client { id: string; name: string; phone: string; email: string; doc: string; address: string; birthday: string; origin: string; notes: string; created: string
+  /** v23: foto do cliente (imagem reduzida, guardada como texto) */
+  photo?: string }
 /** Opções que a Chef cadastrou para reaproveitar (pratos, bebidas, staff, equipamentos, cartas, observações) */
 export interface Library {
   dishes: Record<string, string[]>; frozen: Record<string, string[]>
