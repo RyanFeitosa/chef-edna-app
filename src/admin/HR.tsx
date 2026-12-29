@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSort } from '@/lib/sort'
+import { toast } from '@/lib/toast'
 import StaffLists from './StaffLists'
 import { drawPayslip, type Slip } from '@/lib/payslip'
 import { Banknote, HandCoins, Undo2, Download, FileImage, LayoutGrid, List, Lock, Share2, Pencil, Phone, Plus, Trash2, UserPlus, Utensils } from 'lucide-react'
@@ -271,7 +272,7 @@ export default function HR() {
       {payRow && <PayModal row={payRow} month={month} onClose={() => setPayRow(null)} onConfirm={(ps, disc, method, date, note) => { const sl = settle(payRow.s, ps, disc, method, date, note); setPayRow(null); if (sl) setSlip(sl) }} />}
       {advFor && <AdvanceModal staffs={db.staff.filter((x) => x.active || x.id === advFor)} initial={advFor} onClose={() => setAdvFor(null)} onConfirm={(st, v, method, date, note) => { advance(st, v, method, date, note); setAdvFor(null) }} />}
       {staffForm && <StaffForm s={staffForm} isNew={!db.staff.some((x) => x.id === staffForm.id)} onClose={() => setStaffForm(null)} onSave={(s) => { set((d) => ({ ...d, staff: d.staff.some((x) => x.id === s.id) ? d.staff.map((x) => (x.id === s.id ? s : x)) : [...d.staff, s] })); setStaffForm(null) }} />}
-      {punchForm && <PunchForm onClose={() => setPunchForm(false)} onSave={(p) => { set((d) => ({ ...d, punches: [...d.punches, p] })); setPunchForm(false); setMonth(monthKey(p.date)) }} />}
+      {punchForm && <PunchForm onClose={() => setPunchForm(false)} onSave={(ps, keepOpen) => { set((d) => ({ ...d, punches: [...d.punches, ...ps] })); setMonth(monthKey(ps[0].date)); toast(ps.length === 1 ? `Ponto de ${db.staff.find((s) => s.id === ps[0].staffId)?.name.split(' ')[0] ?? ''} registrado.` : `${ps.length} pontos registrados.`); if (!keepOpen) setPunchForm(false) }} />}
     </>
   )
 }
@@ -304,44 +305,84 @@ function StaffForm({ s, isNew, onClose, onSave }: { s: Staff; isNew: boolean; on
   )
 }
 
-function PunchForm({ onClose, onSave }: { onClose: () => void; onSave: (p: Punch) => void }) {
+/** Registro de ponto rápido (v23): várias pessoas de uma vez com o mesmo horário; "continuar" mantém data, evento e horários para o próximo lote. */
+const PONTO_KEY = 'chef-edna-ponto-ultimo'
+function PunchForm({ onClose, onSave }: { onClose: () => void; onSave: (ps: Punch[], keepOpen: boolean) => void }) {
   const { db } = useDB()
-  const [f, setF] = useState({ staffId: db.staff.find((s) => s.active)?.id ?? '', eventId: '', date: TODAY, in: '09:00', out: '18:00', lunch: true, lunchOut: '12:00', lunchIn: '13:00', amount: '' })
+  const last = (() => { try { return JSON.parse(localStorage.getItem(PONTO_KEY) || '{}') as Partial<{ in: string; out: string; lunch: boolean; lunchOut: string; lunchIn: string }> } catch { return {} } })()
+  const [ids, setIds] = useState<string[]>([])
+  const [f, setF] = useState({ eventId: '', date: TODAY, in: last.in ?? '09:00', out: last.out ?? '18:00', lunch: last.lunch ?? true, lunchOut: last.lunchOut ?? '12:00', lunchIn: last.lunchIn ?? '13:00', amount: '' })
   const [errs, setErrs] = useState<Record<string, string>>({})
+  const active = db.staff.filter((s) => s.active)
   const lunch = f.lunch && f.lunchOut && f.lunchIn ? { lunchOut: f.lunchOut, lunchIn: f.lunchIn } : {}
   const total = f.in && f.out ? hoursBetween(f.in, f.out) : 0
   const h = total - lunchHours(lunch)
-  const submit = () => {
+  const has = (sid: string) => db.punches.some((p) => p.staffId === sid && p.date === f.date)
+  const toggle = (sid: string) => setIds((l) => (l.includes(sid) ? l.filter((x) => x !== sid) : [...l, sid]))
+  const amountFor = (s: Staff) => (f.amount !== '' ? +f.amount : s.eventRate || null)
+  const build = (s: Staff): Punch => ({ id: uid('t'), staffId: s.id, eventId: f.eventId || undefined, date: f.date, in: f.in, out: f.out, ...lunch, ...(f.eventId ? { amount: amountFor(s) ?? 0 } : {}) })
+  const submit = (keepOpen: boolean) => {
     const e: Record<string, string> = {}
-    if (!f.staffId) e.staffId = 'Selecione o colaborador.'
+    const chosen = active.filter((s) => ids.includes(s.id))
+    if (!chosen.length) e.staff = 'Toque no nome de quem trabalhou.'
     if (!f.date) e.date = 'Informe a data.'
     if (!f.in || !f.out) e.out = 'Informe entrada e saída.'
     else if (f.in === f.out) e.out = 'Entrada e saída não podem ser iguais.'
     else if (f.lunch && (!f.lunchOut || !f.lunchIn)) e.lunch = 'Informe a saída e a volta do almoço.'
     else if (f.lunch && (hoursBetween(f.in, f.lunchOut) >= total || hoursBetween(f.lunchIn, f.out) >= total || h <= 0)) e.lunch = 'O almoço precisa estar dentro da jornada.'
     else if (total > 16) e.out = 'Jornada maior que 16h — confira os horários.'
-    const s = db.staff.find((x) => x.id === f.staffId)
-    if (s && monthLocked(db, s.id, monthKey(f.date))) e.date = 'O mês deste colaborador já foi fechado.'
-    if (f.eventId && !(+f.amount >= 0 && f.amount !== '')) e.amount = 'Informe o valor combinado para o evento.'
+    const locked = chosen.filter((s) => f.date && monthLocked(db, s.id, monthKey(f.date)))
+    if (locked.length) e.staff = `O mês já foi fechado para: ${locked.map((s) => s.name.split(' ')[0]).join(', ')}.`
+    if (f.eventId) { const miss = chosen.filter((s) => amountFor(s) == null); if (miss.length) e.amount = `Informe o valor combinado (falta para: ${miss.map((s) => s.name.split(' ')[0]).join(', ')}).` }
     setErrs(e)
-    if (!Object.keys(e).length) onSave({ id: uid('t'), staffId: f.staffId, eventId: f.eventId || undefined, date: f.date, in: f.in, out: f.out, ...lunch, ...(f.eventId ? { amount: +f.amount } : {}) })
+    if (Object.keys(e).length) return
+    try { localStorage.setItem(PONTO_KEY, JSON.stringify({ in: f.in, out: f.out, lunch: f.lunch, lunchOut: f.lunchOut, lunchIn: f.lunchIn })) } catch { /* sem armazenamento */ }
+    onSave(chosen.map(build), keepOpen)
+    if (keepOpen) { setIds([]); setErrs({}) }
   }
-  const s = db.staff.find((x) => x.id === f.staffId)
-  const preview = s && h > 0 ? payFor(s, { id: '', staffId: s.id, date: f.date, in: f.in, out: f.out, ...lunch, ...(f.eventId && f.amount !== '' ? { amount: +f.amount } : {}) }) : null
+  const chosen = active.filter((s) => ids.includes(s.id))
+  const day = h > 0 ? chosen.map((s) => payFor(s, build(s))) : []
+  const sumTotal = day.reduce((a, c) => a + c.total, 0)
   return (
-    <Modal title="Registrar ponto" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={submit}>Registrar</button></>}>
-      <div className="grid sm:grid-cols-2 gap-4">
-        <Field label="Colaborador *" error={errs.staffId}><Select value={f.staffId} onChange={(e) => setF({ ...f, staffId: e.target.value })}>{db.staff.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-        <Field label="Evento"><Select value={f.eventId} onChange={(e) => setF({ ...f, eventId: e.target.value, amount: e.target.value && f.amount === '' ? String(db.staff.find((x) => x.id === f.staffId)?.eventRate || '') : f.amount })}><option value="">Produção / sem evento</option>{db.events.filter((e) => e.status !== 'cancelado').map((e) => <option key={e.id} value={e.id}>{e.type} — {e.client}</option>)}</Select></Field>
+    <Modal title="Registrar ponto" onClose={onClose} footer={<>
+      <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+      <button className="btn btn-outline" onClick={() => submit(false)}>Registrar e fechar</button>
+      <button className="btn btn-primary" onClick={() => submit(true)}>Registrar e continuar{chosen.length > 1 ? ` (${chosen.length})` : ''}</button>
+    </>}>
+      <div onKeyDown={(e) => { if (e.key === 'Enter' && !/^(BUTTON|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) { e.preventDefault(); submit(true) } }} className="grid sm:grid-cols-2 gap-4">
+        <div className="sm:col-span-2">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <span className="label !mb-0">Quem trabalhou? <b className="text-ink-soft" aria-hidden>*</b></span>
+            <span className="flex gap-1">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIds(active.map((s) => s.id))}>Todos</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={!ids.length} onClick={() => setIds([])}>Limpar</button>
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Colaboradores">
+            {active.map((s) => {
+              const on = ids.includes(s.id)
+              return (
+                <button key={s.id} type="button" aria-pressed={on} onClick={() => toggle(s.id)} className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${on ? 'bg-wine text-white border-wine' : 'border-line hover:bg-wine-50'}`}>
+                  {on && '✓ '}{s.name}{has(s.id) && <span className={`ml-1.5 text-[.68rem] ${on ? 'text-white/80' : 'text-ink-soft'}`} title="Já tem ponto neste dia">· já tem no dia</span>}
+                </button>
+              )
+            })}
+            {!active.length && <p className="text-sm text-ink-soft">Cadastre colaboradores ativos primeiro.</p>}
+          </div>
+          {errs.staff && <p className="text-sm text-[var(--danger)] mt-1.5" role="alert">{errs.staff}</p>}
+        </div>
         <Field label="Data *" error={errs.date}><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} invalid={!!errs.date} /></Field>
-        <div className="grid grid-cols-2 gap-3"><Field label="Entrada"><Input type="time" value={f.in} onChange={(e) => setF({ ...f, in: e.target.value })} /></Field><Field label="Saída" error={errs.out}><Input type="time" value={f.out} onChange={(e) => setF({ ...f, out: e.target.value })} invalid={!!errs.out} /></Field></div>
-        {f.eventId && <Field label="Valor combinado para o evento (R$) *" error={errs.amount} className="sm:col-span-2"><Input type="number" min={0} step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} invalid={!!errs.amount} /></Field>}
-        <div className="sm:col-span-2 rounded-2xl border border-line p-4">
-          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" className="accent-[var(--accent)] w-4 h-4" checked={f.lunch} onChange={(e) => setF({ ...f, lunch: e.target.checked })} /><Utensils size={15} /> Teve hora de almoço (não conta como hora trabalhada)</label>
-          {f.lunch && <div className="grid grid-cols-2 gap-3 mt-3"><Field label="Saída para almoço"><Input type="time" value={f.lunchOut} onChange={(e) => setF({ ...f, lunchOut: e.target.value })} invalid={!!errs.lunch} /></Field><Field label="Volta do almoço" error={errs.lunch}><Input type="time" value={f.lunchIn} onChange={(e) => setF({ ...f, lunchIn: e.target.value })} invalid={!!errs.lunch} /></Field></div>}
+        <Field label="Evento"><Select value={f.eventId} onChange={(e) => setF({ ...f, eventId: e.target.value, amount: '' })}><option value="">Produção / sem evento</option>{db.events.filter((e) => e.status !== 'cancelado').map((e) => <option key={e.id} value={e.id}>{e.type} — {e.client}</option>)}</Select></Field>
+        <div className="grid grid-cols-2 gap-3 sm:col-span-2"><Field label="Entrada"><Input type="time" value={f.in} onChange={(e) => setF({ ...f, in: e.target.value })} /></Field><Field label="Saída" error={errs.out}><Input type="time" value={f.out} onChange={(e) => setF({ ...f, out: e.target.value })} invalid={!!errs.out} /></Field></div>
+        {f.eventId && <Field label="Valor combinado por pessoa (R$)" error={errs.amount} className="sm:col-span-2"><Input type="number" min={0} step="0.01" placeholder="Em branco = valor padrão de evento de cada um" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} invalid={!!errs.amount} /></Field>}
+        <div className="sm:col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" className="accent-[var(--accent)] w-4 h-4" checked={f.lunch} onChange={(e) => setF({ ...f, lunch: e.target.checked })} /><Utensils size={15} /> Teve almoço (não conta como hora trabalhada)</label>
+          {f.lunch && <span className="flex items-center gap-2 text-sm"><Input type="time" aria-label="Saída para almoço" className="!w-auto" value={f.lunchOut} onChange={(e) => setF({ ...f, lunchOut: e.target.value })} invalid={!!errs.lunch} /> às <Input type="time" aria-label="Volta do almoço" className="!w-auto" value={f.lunchIn} onChange={(e) => setF({ ...f, lunchIn: e.target.value })} invalid={!!errs.lunch} /></span>}
+          {errs.lunch && <p className="w-full text-sm text-[var(--danger)]" role="alert">{errs.lunch}</p>}
         </div>
       </div>
-      {preview && <p className="mt-4 text-sm rounded-2xl bg-wine-50 p-4">Jornada de <b>{fmtH(preview.hours)}</b>{lunchHours(lunch) > 0 && <> (já sem {fmtH(lunchHours(lunch))} de almoço)</>} · {f.eventId ? 'valor combinado' : 'valor do dia'} <b>{brl(preview.total)}</b></p>}
+      {day.length > 0 && <p className="mt-4 text-sm rounded-2xl bg-wine-50 p-4">{chosen.length === 1 ? <>Jornada de <b>{fmtH(day[0].hours)}</b>{lunchHours(lunch) > 0 && <> (já sem {fmtH(lunchHours(lunch))} de almoço)</>} · {f.eventId ? 'valor combinado' : 'valor do dia'} <b>{brl(sumTotal)}</b></> : <><b>{chosen.length} pessoas</b> · jornada de <b>{fmtH(day[0].hours)}</b> cada{lunchHours(lunch) > 0 && <> (já sem almoço)</>} · total <b>{brl(sumTotal)}</b></>}</p>}
+      <p className="mt-3 text-xs text-ink-soft">Dica: marque várias pessoas com o mesmo horário e registre de uma vez. Enter registra e continua; os horários ficam guardados para a próxima vez.</p>
     </Modal>
   )
 }
