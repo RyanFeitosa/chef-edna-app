@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSort } from '@/lib/sort'
 import StaffLists from './StaffLists'
 import { drawPayslip, type Slip } from '@/lib/payslip'
 import { Banknote, HandCoins, Undo2, Download, FileImage, LayoutGrid, List, Lock, Share2, Pencil, Phone, Plus, Trash2, UserPlus, Utensils } from 'lucide-react'
@@ -44,6 +45,15 @@ export default function HR() {
   const [undo, setUndo] = useState<string | null>(null)
 
   type Row = (typeof rows)[number]
+  // Ordenação por clique nos cabeçalhos (v23)
+  const staffSort = useSort(db.staff, [(s) => s.name, (s) => s.role, (s) => s.type, (s) => s.phone, (s) => s.rate, null])
+  const punchRows = [...db.punches].sort((a, b) => b.date.localeCompare(a.date)).flatMap((p) => {
+    const s = db.staff.find((x) => x.id === p.staffId)
+    return s ? [{ p, s, c: payFor(s, p), ev: db.events.find((e) => e.id === p.eventId) }] : []
+  })
+  const punchSort = useSort(punchRows, [(x) => x.p.date, (x) => x.s.name, (x) => (x.ev ? `${x.ev.type} ${x.ev.client}` : 'Produção / sem evento'), (x) => x.p.in, (x) => x.p.lunchOut, (x) => x.p.out, (x) => x.c.hours, (x) => x.c.total, null])
+  const statusOf = (r: Row) => (r.n === 0 ? null : r.unpaid.length === 0 ? 'pago' : r.paidGross > 0 ? 'parcial' : 'aberto')
+  const closeSort = useSort(shown, [(r) => r.s.name, (r) => r.days, (r) => r.hours, (r) => r.total, (r) => r.paidGross, (r) => r.adv, (r) => r.due, (r) => statusOf(r) ?? 'zzz', null])
   const punchRow = (s: Staff, p: Punch) => {
     const c = payFor(s, p)
     const ev = db.events.find((e) => e.id === p.eventId)
@@ -138,9 +148,9 @@ export default function HR() {
           ) : (
             <div className="card mt-3 overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="text-left text-xs text-ink-soft border-b border-line"><th className="font-medium p-3">Nome</th><th className="font-medium p-3">Função</th><th className="font-medium p-3 hidden sm:table-cell">Tipo</th><th className="font-medium p-3 hidden md:table-cell">Telefone</th><th className="font-medium p-3 text-right">Valor</th><th className="p-3"><span className="sr-only">Ações</span></th></tr></thead>
+                <thead><tr className="text-left text-xs text-ink-soft border-b border-line">{staffSort.th(0, 'Nome', 'font-medium p-3')}{staffSort.th(1, 'Função', 'font-medium p-3')}{staffSort.th(2, 'Tipo', 'font-medium p-3 hidden sm:table-cell')}{staffSort.th(3, 'Telefone', 'font-medium p-3 hidden md:table-cell')}{staffSort.th(4, 'Valor', 'font-medium p-3 text-right')}<th className="p-3"><span className="sr-only">Ações</span></th></tr></thead>
                 <tbody>
-                  {db.staff.map((s) => (
+                  {staffSort.sorted.map((s) => (
                     <tr key={s.id} className={`border-b border-line last:border-0 ${s.active ? '' : 'opacity-60'}`}>
                       <td className="p-3"><b>{s.name}</b>{!s.active && <> <Badge tone="bad">Inativo</Badge></>}</td>
                       <td className="p-3 text-ink-soft">{s.role}</td>
@@ -170,13 +180,9 @@ export default function HR() {
         <div className="card mt-4 overflow-x-auto">
           {db.punches.length === 0 ? <Empty title="Nenhum ponto registrado" action={<button className="btn btn-primary btn-sm" onClick={() => setPunchForm(true)}>Registrar ponto</button>} /> : (
             <table className="rtable w-full md:min-w-[800px]">
-              <thead><tr><th className="th">Data</th><th className="th">Colaborador</th><th className="th">Evento</th><th className="th">Entrada</th><th className="th">Almoço</th><th className="th">Saída</th><th className="th text-right">Horas</th><th className="th text-right">Valor</th><th className="th" /></tr></thead>
+              <thead><tr>{punchSort.th(0, 'Data')}{punchSort.th(1, 'Colaborador')}{punchSort.th(2, 'Evento')}{punchSort.th(3, 'Entrada')}{punchSort.th(4, 'Almoço')}{punchSort.th(5, 'Saída')}{punchSort.th(6, 'Horas', 'th text-right')}{punchSort.th(7, 'Valor', 'th text-right')}<th className="th" /></tr></thead>
               <tbody>
-                {[...db.punches].sort((a, b) => b.date.localeCompare(a.date)).map((p) => {
-                  const s = db.staff.find((x) => x.id === p.staffId)
-                  if (!s) return null
-                  const c = payFor(s, p)
-                  const ev = db.events.find((e) => e.id === p.eventId)
+                {punchSort.sorted.map(({ p, s, c, ev }) => {
                   return (
                     <tr key={p.id}>
                       <td className="td whitespace-nowrap">{fmtDate(p.date)}</td><td className="td">{s.name}</td><td className="td text-ink-soft">{ev ? `${ev.type} — ${ev.client}` : 'Produção / sem evento'}</td>
@@ -201,10 +207,10 @@ export default function HR() {
           </div>
           <div className="card mt-4 overflow-x-auto">
             <table className="rtable w-full md:min-w-[1100px]">
-              <thead><tr><th className="th">Colaborador</th><th className="th text-right">Dias</th><th className="th text-right">Horas</th><th className="th text-right">Total do mês</th><th className="th text-right">Já pago</th><th className="th text-right">Adiantado a descontar</th><th className="th text-right">A pagar</th><th className="th">Situação</th><th className="th text-right">Pagamento</th></tr></thead>
+              <thead><tr>{closeSort.th(0, 'Colaborador')}{closeSort.th(1, 'Dias', 'th text-right')}{closeSort.th(2, 'Horas', 'th text-right')}{closeSort.th(3, 'Total do mês', 'th text-right')}{closeSort.th(4, 'Já pago', 'th text-right')}{closeSort.th(5, 'Adiantado a descontar', 'th text-right')}{closeSort.th(6, 'A pagar', 'th text-right')}{closeSort.th(7, 'Situação')}<th className="th text-right">Pagamento</th></tr></thead>
               <tbody>
-                {shown.map((r) => {
-                  const status = r.n === 0 ? null : r.unpaid.length === 0 ? 'pago' : r.paidGross > 0 ? 'parcial' : 'aberto'
+                {closeSort.sorted.map((r) => {
+                  const status = statusOf(r)
                   return (
                     <tr key={r.s.id}>
                       <td className="td"><b>{r.s.name}</b><span className="block text-xs text-ink-soft">{r.s.type === 'horista' ? `${brl(r.s.rate)}/h` : `${brl(r.s.rate)}/dia`}</span></td>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSort } from '@/lib/sort'
 import { PrintAgenda } from './Agenda'
 import { C, Columns, Donut, Dots, HBars, Legend, TimeArea, top5 } from '@/components/charts'
 import { Printer, AlertTriangle, Download, FileEdit, Package, MessageCirclePlus, Plus } from 'lucide-react'
@@ -69,6 +70,7 @@ export default function Dashboard() {
 
   const live = db.events.filter((e) => e.status !== 'cancelado')
   const upcoming = live.filter((e) => e.date >= TODAY).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+  const upSort = useSort(upcoming.slice(0, 6), [(e) => `${e.date} ${e.time}`, (e) => e.client, (e) => e.type, (e) => e.guests, (e) => e.value, (e) => e.status])
   const low = lowStock(db)
   const billsDue = dues(db).filter((d) => !d.paid && d.date <= addDays(TODAY, 7))
   const pending = db.payments.filter((p) => p.total - p.paid > 0 && db.events.find((e) => e.id === p.eventId && e.status !== 'cancelado'))
@@ -204,9 +206,9 @@ export default function Dashboard() {
           {upcoming.length ? (
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr><th className="th">Data</th><th className="th">Cliente</th><th className="th hidden sm:table-cell">Evento</th><th className="th hidden md:table-cell text-right">Convidados</th><th className="th text-right">Valor</th><th className="th text-right">Situação</th></tr></thead>
+                <thead><tr>{upSort.th(0, 'Data')}{upSort.th(1, 'Cliente')}{upSort.th(2, 'Evento', 'th hidden sm:table-cell')}{upSort.th(3, 'Convidados', 'th hidden md:table-cell text-right')}{upSort.th(4, 'Valor', 'th text-right')}{upSort.th(5, 'Situação', 'th text-right')}</tr></thead>
                 <tbody>
-                  {upcoming.slice(0, 6).map((e) => (
+                  {upSort.sorted.map((e) => (
                     <tr key={e.id} className="cursor-pointer hover:bg-cream-2" onClick={() => go('agenda', { eventId: e.id })}>
                       <td className="td whitespace-nowrap"><b>{fmtDate(e.date).slice(0, 5)}</b> <span className="text-xs text-ink-soft">{e.time}</span></td>
                       <td className="td truncate max-w-[10rem]">{e.client}</td>

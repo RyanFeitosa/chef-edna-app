@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSort } from '@/lib/sort'
 import { ArrowDownRight, ArrowUpRight, HandCoins, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
 import { Badge, Empty, Field, Input, Modal, PageHead, Select, Stat, Tabs } from '@/components/ui'
 import { eventName, useDB, type Cash, type Doc } from '@/lib/store'
@@ -70,6 +71,12 @@ export default function Finance() {
     return Object.entries(m).sort((a, b) => b[0].localeCompare(a[0]))
   }, [db.cash])
 
+  // Ordenação por clique nos cabeçalhos (v23)
+  const payRows = db.payments.flatMap((p) => { const e = db.events.find((x) => x.id === p.eventId); return e ? [{ p, e, bal: p.total - p.paid }] : [] })
+  const payStatus = (x: { p: { total: number; paid: number }; e: { status: string }; bal: number }): [string, string] => (x.e.status === 'cancelado' ? ['bad', 'Cancelado'] : x.p.total === 0 ? ['neutral', 'Sem valor'] : x.bal <= 0 ? ['ok', 'Quitado'] : x.p.paid > 0 ? ['warn', 'Parcial'] : ['bad', 'Pendente'])
+  const paySort = useSort(payRows, [(x) => x.e.client, (x) => x.e.date, (x) => x.p.total, (x) => x.p.paid, (x) => Math.max(0, x.bal), (x) => payStatus(x)[1], null])
+  const cashSort = useSort(filtered, [(c) => c.date, (c) => c.desc, (c) => c.category, (c) => c.method, (c) => (c.type === 'in' ? c.value : -c.value), null])
+  const monthSort = useSort(monthly, [([k]) => k, ([, v]) => v.i, ([, v]) => v.o, ([, v]) => v.i - v.o, null])
   const addCash = (c: Cash) => { set((s) => ({ ...s, cash: s.cash.some((x) => x.id === c.id) ? s.cash.map((x) => (x.id === c.id ? c : x)) : [...s.cash, c] })); setForm(null); setEditing(null) }
   const registerPay = (eventId: string, value: number, method: string, bankId?: string) => {
     const ev = db.events.find((e) => e.id === eventId)!
@@ -98,13 +105,11 @@ export default function Finance() {
       {tab === 'pag' && (
         <div className="card mt-4 overflow-x-auto">
           <table className="rtable w-full md:min-w-[720px]">
-            <thead><tr><th className="th">Evento</th><th className="th">Data</th><th className="th text-right">Total</th><th className="th text-right">Entrada paga</th><th className="th text-right">Saldo</th><th className="th">Status</th><th className="th" /></tr></thead>
+            <thead><tr>{paySort.th(0, 'Evento')}{paySort.th(1, 'Data')}{paySort.th(2, 'Total', 'th text-right')}{paySort.th(3, 'Entrada paga', 'th text-right')}{paySort.th(4, 'Saldo', 'th text-right')}{paySort.th(5, 'Status')}<th className="th" /></tr></thead>
             <tbody>
-              {db.payments.map((p) => {
-                const e = db.events.find((x) => x.id === p.eventId)
-                if (!e) return null
-                const bal = p.total - p.paid
-                const st = e.status === 'cancelado' ? ['bad', 'Cancelado'] : p.total === 0 ? ['neutral', 'Sem valor'] : bal <= 0 ? ['ok', 'Quitado'] : p.paid > 0 ? ['warn', 'Parcial'] : ['bad', 'Pendente']
+              {paySort.sorted.map((x) => {
+                const { p, e, bal } = x
+                const st = payStatus(x)
                 return (
                   <tr key={p.id}>
                     <td className="td"><b>{e.client}</b><span className="block text-xs text-ink-soft">{e.type}</span></td>
@@ -132,9 +137,9 @@ export default function Finance() {
           <div className="card mt-4 overflow-x-auto">
             {filtered.length === 0 ? <Empty title="Sem lançamentos" text="Nenhum lançamento neste período e filtro." /> : (
               <table className="rtable w-full md:min-w-[640px]">
-                <thead><tr><th className="th">Data</th><th className="th">Descrição</th><th className="th">Categoria</th><th className="th">Pagamento</th><th className="th text-right">Valor</th><th className="th" /></tr></thead>
+                <thead><tr>{cashSort.th(0, 'Data')}{cashSort.th(1, 'Descrição')}{cashSort.th(2, 'Categoria')}{cashSort.th(3, 'Pagamento')}{cashSort.th(4, 'Valor', 'th text-right')}<th className="th" /></tr></thead>
                 <tbody>
-                  {filtered.map((c) => (
+                  {cashSort.sorted.map((c) => (
                     <tr key={c.id}>
                       <td className="td whitespace-nowrap">{fmtDate(c.date)}</td><td className="td">{c.desc}{c.eventId && <span className="block text-xs text-ink-soft">{eventName(db, c.eventId)}</span>}</td><td className="td"><Badge>{c.category}</Badge></td><td className="td">{c.method}{c.bankId && <span className="block text-xs text-ink-soft">{bankLabel(db, c.bankId)}</span>}</td>
                       <td className={`td text-right tabular-nums font-medium whitespace-nowrap ${c.type === 'in' ? 'text-ok' : 'text-wine'}`}>{c.type === 'in' ? '+' : '−'} {brl(c.value)}</td>
@@ -157,8 +162,8 @@ export default function Finance() {
       {tab === 'resumo' && (
         <div className="card mt-4 overflow-x-auto">
           <table className="rtable w-full md:min-w-[520px]">
-            <thead><tr><th className="th">Mês</th><th className="th text-right">Entradas</th><th className="th text-right">Saídas</th><th className="th text-right">Resultado</th><th className="th" /></tr></thead>
-            <tbody>{monthly.map(([k, v]) => <tr key={k}><td className="td">{monthLabel(k)}</td><td className="td text-right tabular-nums">{brl(v.i)}</td><td className="td text-right tabular-nums">{brl(v.o)}</td><td className={`td text-right tabular-nums font-medium ${v.i - v.o < 0 ? 'text-wine' : 'text-ok'}`}>{brl(v.i - v.o)}</td><td className="td text-right"><button className="btn btn-outline btn-sm" onClick={() => { setPeriod(`m:${k}`); setType('todos'); setTab('caixa') }}><Pencil size={14} /> Abrir e editar</button></td></tr>)}</tbody>
+            <thead><tr>{monthSort.th(0, 'Mês')}{monthSort.th(1, 'Entradas', 'th text-right')}{monthSort.th(2, 'Saídas', 'th text-right')}{monthSort.th(3, 'Resultado', 'th text-right')}<th className="th" /></tr></thead>
+            <tbody>{monthSort.sorted.map(([k, v]) => <tr key={k}><td className="td">{monthLabel(k)}</td><td className="td text-right tabular-nums">{brl(v.i)}</td><td className="td text-right tabular-nums">{brl(v.o)}</td><td className={`td text-right tabular-nums font-medium ${v.i - v.o < 0 ? 'text-wine' : 'text-ok'}`}>{brl(v.i - v.o)}</td><td className="td text-right"><button className="btn btn-outline btn-sm" onClick={() => { setPeriod(`m:${k}`); setType('todos'); setTab('caixa') }}><Pencil size={14} /> Abrir e editar</button></td></tr>)}</tbody>
           </table>
         </div>
       )}
@@ -232,6 +237,7 @@ function EventProfit({ onOpen }: { onOpen: (id: string) => void }) {
   const rows = db.events.filter((e) => e.status !== 'cancelado').sort((a, b) => b.date.localeCompare(a.date)).map((e) => ({ e, r: eventResult(db, e.id) }))
   const done = rows.filter((x) => x.e.date <= TODAY)
   const sum = (k: 'revenue' | 'cost' | 'profit') => done.reduce((a, x) => a + x.r[k], 0)
+  const evSort = useSort(rows, [(x) => x.e.client, (x) => x.e.date, (x) => x.r.revenue, (x) => (x.r.lines.length ? x.r.cost : null), (x) => x.r.profit, (x) => (x.r.revenue ? x.r.margin : null)])
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4">
@@ -244,9 +250,9 @@ function EventProfit({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="card mt-3 overflow-x-auto">
         {rows.length === 0 ? <Empty title="Sem eventos" /> : (
           <table className="rtable w-full md:min-w-[720px]">
-            <thead><tr><th className="th">Evento</th><th className="th">Data</th><th className="th text-right">Receita</th><th className="th text-right">Custos</th><th className="th text-right">Lucro</th><th className="th text-right">Margem</th></tr></thead>
+            <thead><tr>{evSort.th(0, 'Evento')}{evSort.th(1, 'Data')}{evSort.th(2, 'Receita', 'th text-right')}{evSort.th(3, 'Custos', 'th text-right')}{evSort.th(4, 'Lucro', 'th text-right')}{evSort.th(5, 'Margem', 'th text-right')}</tr></thead>
             <tbody>
-              {rows.map(({ e, r }) => (
+              {evSort.sorted.map(({ e, r }) => (
                 <tr key={e.id} className="cursor-pointer hover:bg-cream" onClick={() => onOpen(e.id)}>
                   <td className="td"><button className="text-left" onClick={() => onOpen(e.id)}><b>{e.client}</b><span className="block text-xs text-ink-soft">{e.type} · {e.guests} convidados</span></button></td>
                   <td className="td whitespace-nowrap">{fmtDate(e.date)}</td>
@@ -306,6 +312,7 @@ function ByBank({ range, periodSel }: { range: [string, string]; periodSel: Reac
   const ids = [...banks.map((b) => b.id), '']
   const total = sum(rows, 'in')
   const assign = (cid: string, bankId: string) => set((s) => ({ ...s, cash: s.cash.map((c) => (c.id === cid ? { ...c, bankId: bankId || undefined } : c)) }))
+  const bankSort = useSort(open !== null ? group(open).sort((a, b) => b.date.localeCompare(a.date)) : [], [(c) => c.date, (c) => c.desc, (c) => (c.type === 'in' ? c.value : -c.value), (c) => bankLabel(db, c.bankId)])
   if (!banks.length) return <div className="card mt-4"><Empty title="Nenhuma conta bancária cadastrada" text="Cadastre suas contas em Configurações > Empresa > Contas bancárias para ver quanto entrou em cada uma." /></div>
   return (
     <>
@@ -332,8 +339,8 @@ function ByBank({ range, periodSel }: { range: [string, string]; periodSel: Reac
         <div className="card mt-3 overflow-x-auto">
           {group(open).length === 0 ? <Empty title="Sem lançamentos" text="Nada neste período para esta conta." /> : (
             <table className="rtable w-full md:min-w-[560px]">
-              <thead><tr><th className="th">Data</th><th className="th">Descrição</th><th className="th text-right">Valor</th><th className="th">Conta</th></tr></thead>
-              <tbody>{group(open).sort((a, b) => b.date.localeCompare(a.date)).map((c) => (
+              <thead><tr>{bankSort.th(0, 'Data')}{bankSort.th(1, 'Descrição')}{bankSort.th(2, 'Valor', 'th text-right')}{bankSort.th(3, 'Conta')}</tr></thead>
+              <tbody>{bankSort.sorted.map((c) => (
                 <tr key={c.id}><td className="td whitespace-nowrap">{fmtDate(c.date)}</td><td className="td">{c.desc}<span className="block text-xs text-ink-soft">{c.method}</span></td>
                   <td className={`td text-right tabular-nums font-medium whitespace-nowrap ${c.type === 'in' ? 'text-ok' : 'text-wine'}`}>{c.type === 'in' ? '+' : '−'} {brl(c.value)}</td>
                   <td className="td"><Select aria-label="Conta do lançamento" value={c.bankId && banks.some((b) => b.id === c.bankId) ? c.bankId : ''} onChange={(e) => assign(c.id, e.target.value)}><option value="">Sem conta</option>{banks.map((b) => <option key={b.id} value={b.id}>{bankName(b)}</option>)}</Select></td></tr>
@@ -371,6 +378,9 @@ function Projection() {
   pays.forEach((p) => bump(p.date, 'out', p.value))
   let run = balance
   const months = Object.entries(byMonth).sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => { run += v.in - v.out; return { k, ...v, run } })
+  const monSort = useSort(months, [(m) => m.k, (m) => m.in, (m) => m.out, (m) => m.in - m.out, (m) => m.run])
+  const recvSort = useSort(recv, [(r) => r.x.e.client, (r) => r.x.e.date, (r) => r.total, (r) => r.paid, (r) => r.bal])
+  const paysSort = useSort(pays, [(p) => p.date, (p) => p.desc, (p) => p.cat, (p) => p.value])
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4">
@@ -385,8 +395,8 @@ function Projection() {
       <div className="card overflow-x-auto">
         {months.length === 0 ? <Empty title="Nada previsto" text="Sem contas agendadas nem valores a receber de eventos fechados." /> : (
           <table className="rtable w-full md:min-w-[560px]">
-            <thead><tr><th className="th">Mês</th><th className="th text-right">A receber</th><th className="th text-right">A pagar</th><th className="th text-right">Saldo do mês</th><th className="th text-right">Caixa projetado</th></tr></thead>
-            <tbody>{months.map((m) => <tr key={m.k}><td className="td">{monthLabel(m.k)}</td><td className="td text-right tabular-nums text-ok">{brl(m.in)}</td><td className="td text-right tabular-nums text-wine">{brl(m.out)}</td><td className={`td text-right tabular-nums ${m.in - m.out < 0 ? 'text-wine' : ''}`}>{brl(m.in - m.out)}</td><td className={`td text-right tabular-nums font-medium ${m.run < 0 ? 'text-wine' : ''}`}>{brl(m.run)}</td></tr>)}</tbody>
+            <thead><tr>{monSort.th(0, 'Mês')}{monSort.th(1, 'A receber', 'th text-right')}{monSort.th(2, 'A pagar', 'th text-right')}{monSort.th(3, 'Saldo do mês', 'th text-right')}{monSort.th(4, 'Caixa projetado', 'th text-right')}</tr></thead>
+            <tbody>{monSort.sorted.map((m) => <tr key={m.k}><td className="td">{monthLabel(m.k)}</td><td className="td text-right tabular-nums text-ok">{brl(m.in)}</td><td className="td text-right tabular-nums text-wine">{brl(m.out)}</td><td className={`td text-right tabular-nums ${m.in - m.out < 0 ? 'text-wine' : ''}`}>{brl(m.in - m.out)}</td><td className={`td text-right tabular-nums font-medium ${m.run < 0 ? 'text-wine' : ''}`}>{brl(m.run)}</td></tr>)}</tbody>
           </table>
         )}
       </div>
@@ -395,8 +405,8 @@ function Projection() {
       <div className="card overflow-x-auto">
         {recv.length === 0 ? <Empty title="Nada a receber" text="Nenhum evento fechado com valor em aberto." /> : (
           <table className="rtable w-full md:min-w-[640px]">
-            <thead><tr><th className="th">Evento</th><th className="th">Data</th><th className="th text-right">Total</th><th className="th text-right">Já recebido</th><th className="th text-right">Falta receber</th></tr></thead>
-            <tbody>{recv.map((r) => <tr key={r.x.key}><td className="td"><b>{r.x.e.client}</b><span className="block text-xs text-ink-soft">{r.x.e.type}{r.x.docId ? ' · só orçamento (ainda sem evento na agenda)' : ''}</span></td><td className="td whitespace-nowrap">{fmtDate(r.x.e.date)}{r.x.e.date < TODAY && <span className="block text-xs text-wine">já passou</span>}</td><td className="td text-right tabular-nums">{brl(r.total)}</td><td className="td text-right tabular-nums">{brl(r.paid)}</td><td className="td text-right tabular-nums font-medium">{brl(r.bal)}</td></tr>)}</tbody>
+            <thead><tr>{recvSort.th(0, 'Evento')}{recvSort.th(1, 'Data')}{recvSort.th(2, 'Total', 'th text-right')}{recvSort.th(3, 'Já recebido', 'th text-right')}{recvSort.th(4, 'Falta receber', 'th text-right')}</tr></thead>
+            <tbody>{recvSort.sorted.map((r) => <tr key={r.x.key}><td className="td"><b>{r.x.e.client}</b><span className="block text-xs text-ink-soft">{r.x.e.type}{r.x.docId ? ' · só orçamento (ainda sem evento na agenda)' : ''}</span></td><td className="td whitespace-nowrap">{fmtDate(r.x.e.date)}{r.x.e.date < TODAY && <span className="block text-xs text-wine">já passou</span>}</td><td className="td text-right tabular-nums">{brl(r.total)}</td><td className="td text-right tabular-nums">{brl(r.paid)}</td><td className="td text-right tabular-nums font-medium">{brl(r.bal)}</td></tr>)}</tbody>
           </table>
         )}
       </div>
@@ -405,8 +415,8 @@ function Projection() {
       <div className="card overflow-x-auto">
         {pays.length === 0 ? <Empty title="Sem contas agendadas" text="Cadastre contas em Contas a pagar para ver a projeção." /> : (
           <table className="rtable w-full md:min-w-[520px]">
-            <thead><tr><th className="th">Vencimento</th><th className="th">Conta</th><th className="th">Categoria</th><th className="th text-right">Valor</th></tr></thead>
-            <tbody>{pays.map((p) => <tr key={p.id}><td className="td whitespace-nowrap">{fmtDate(p.date)}{p.date < TODAY && <span className="block text-xs text-wine">vencida</span>}</td><td className="td">{p.desc}</td><td className="td"><Badge>{p.cat}</Badge></td><td className="td text-right tabular-nums">{brl(p.value)}</td></tr>)}</tbody>
+            <thead><tr>{paysSort.th(0, 'Vencimento')}{paysSort.th(1, 'Conta')}{paysSort.th(2, 'Categoria')}{paysSort.th(3, 'Valor', 'th text-right')}</tr></thead>
+            <tbody>{paysSort.sorted.map((p) => <tr key={p.id}><td className="td whitespace-nowrap">{fmtDate(p.date)}{p.date < TODAY && <span className="block text-xs text-wine">vencida</span>}</td><td className="td">{p.desc}</td><td className="td"><Badge>{p.cat}</Badge></td><td className="td text-right tabular-nums">{brl(p.value)}</td></tr>)}</tbody>
           </table>
         )}
       </div>
