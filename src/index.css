@@ -1,0 +1,433 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-sans: 'Jost', system-ui, sans-serif;
+  --color-wine: var(--accent);
+  --color-wine-dark: var(--accent-dark);
+  --color-wine-50: var(--accent-50);
+  --color-wine-100: var(--accent-100);
+  --color-wine-200: var(--accent-200);
+  --color-wine-300: var(--accent-300);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-cream: var(--canvas);
+  --color-cream-2: var(--canvas-2);
+  --color-line: var(--line);
+  --color-ok: var(--ok);
+  --color-warn: #b7791f;
+  --color-gold: var(--gold);
+  --color-rail: var(--ink-bg);
+  --breakpoint-lg: 64rem;
+}
+
+/* ============================================================
+   Temas (v22): Claro, Escuro e Vidro (+ Automático), e combinações de cor.
+   data-theme = light | dark   (o Vidro é "dark" + data-skin="glass")
+   data-accent = combinação de cores (só na área do ERP, login e App fácil)
+   ============================================================ */
+:root {
+  --accent: #8a1a24; --accent-dark: #6d121b; --accent-text: #8a1a24;
+  --accent-50: color-mix(in srgb, var(--accent) 7%, white);
+  --accent-100: color-mix(in srgb, var(--accent) 15%, white);
+  --accent-200: color-mix(in srgb, var(--accent) 28%, white);
+  --accent-300: color-mix(in srgb, var(--accent) 46%, white);
+  --on-accent: #ffffff;
+  --ink: #18181b; --ink-soft: #52525b; --ink-bg: #1c1417;
+  --hl: #f2b81c; --gray: #2f2a2c;
+  --canvas: #fafafa; --canvas-2: #f1f1f3; --surface: #ffffff; --line: #e5e7eb;
+  --ok: #2f7a4f; --gold: #e8b64c;
+  --ok-bg: #e8f4ec; --danger: #b3261e; --danger-bg: #fdecea; --danger-line: #e3a6a0;
+  --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.04);
+  /* menu lateral do ERP */
+  --rail: var(--accent); --rail-ink: #ffffff; --rail-soft: rgba(255,255,255,.62); --rail-hover: rgba(255,255,255,.14);
+  --rail-active: var(--hl); --rail-active-ink: #231a1d;
+  /* fundo do ERP: um toque da cor de destaque */
+  --tint: var(--accent); --tint-p: 3%;
+  --desk: #e4e4e7;
+  --background: var(--canvas); --foreground: var(--ink); --primary: var(--accent); --primary-foreground: #fff; --border: var(--line); --ring: var(--accent); --radius: 1rem;
+  --fs: 16px;
+  color-scheme: light;
+}
+
+/* ---- Combinações de cores. Cada uma: destaque + branco/escuro + amarelo/realce + cinza. ---- */
+/* Vermelho escuro (padrão): vinho da marca com realce amarelo */
+html[data-accent='vinho'] { --accent: #8a1a24; --accent-dark: #6d121b; --accent-text: #8a1a24; --hl: #f2b81c; }
+/* Verde escuro / militar: oliva fechado com realce areia */
+html[data-accent='militar'] { --accent: #4a5a35; --accent-dark: #36432a; --accent-text: #43522f; --hl: #d8c07a; --ink-bg: #1a2016; --rail: #3b4a2b; --rail-active-ink: #1f2815; }
+/* Azul escuro: marinho com realce âmbar */
+html[data-accent='marinho'] { --accent: #17325f; --accent-dark: #0f2447; --accent-text: #17325f; --hl: #f0c04a; --ink-bg: #0f1a2e; --rail: #14294f; }
+/* Amarelo pastel: fundo e menu em creme amarelado, botões em ouro queimado */
+html[data-accent='pastel'] { --accent: #8a6a12; --accent-dark: #6b520c; --accent-text: #7a5c0c; --hl: #f4dc8c; --ink-bg: #2b230d; --tint: #e9c95e; --tint-p: 14%;
+  --rail: #f3e3a2; --rail-ink: #3a2e08; --rail-soft: rgba(58,46,8,.66); --rail-hover: rgba(58,46,8,.10); --rail-active: #8a6a12; --rail-active-ink: #ffffff; }
+/* Combinações anteriores */
+html[data-accent='vermelho'] { --accent: #c62828; --accent-dark: #9b1c1c; --accent-text: #c62828; }
+html[data-accent='azul'] { --accent: #1f5fa8; --accent-dark: #164880; --accent-text: #1f5fa8; }
+html[data-accent='verde'] { --accent: #2e7d4f; --accent-dark: #1f5c38; --accent-text: #2e7d4f; }
+html[data-accent='grafite'] { --accent: #3b2f33; --accent-dark: #231a1d; --accent-text: #3b2f33; }
+html[data-accent='dourado'] { --accent: #9a6a0a; --accent-dark: #7a5206; --accent-text: #8a5d06; }
+
+/* ERP, login e App fácil: fundo com um toque da cor de destaque, para o branco dos cartões se destacar */
+html[data-area='admin']:not([data-theme='dark']) {
+  --canvas: color-mix(in srgb, var(--tint) var(--tint-p), #fafafa);
+  --canvas-2: color-mix(in srgb, var(--tint) calc(var(--tint-p) + 3%), #f1f1f3);
+  --line: color-mix(in srgb, var(--tint) 6%, #e5e7eb);
+}
+
+/* ---- Escuro: tons de #09090b a #18181b, sem preto puro nos fundos grandes ---- */
+html[data-theme='dark'] {
+  --ink: #f4f4f5; --ink-soft: #a1a1aa; --ink-bg: #09090b;
+  --hl: #f0c35e; --canvas: #09090b; --canvas-2: #18181b; --surface: #121215; --line: #27272a;
+  --accent-text: #f09aa3; --ok: #6fcf97; --gold: #f0c35e;
+  --ok-bg: #16281d; --danger: #ff9e94; --danger-bg: #2e1514; --danger-line: #7a3a36;
+  --shadow: 0 1px 2px rgba(0,0,0,.4);
+  --desk: #2a2a31;
+  --accent-50: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  --accent-100: color-mix(in srgb, var(--accent) 34%, var(--surface));
+  --accent-200: color-mix(in srgb, var(--accent) 50%, var(--surface));
+  --accent-300: color-mix(in srgb, var(--accent) 70%, var(--surface));
+  --rail: color-mix(in srgb, var(--accent) 86%, #09090b); --rail-ink: #fff; --rail-soft: rgba(255,255,255,.62); --rail-hover: rgba(255,255,255,.12);
+  color-scheme: dark;
+}
+html[data-theme='dark'][data-accent='vermelho'] { --accent: #c33a3a; --accent-text: #ff9a9a; }
+html[data-theme='dark'][data-accent='azul'] { --accent: #2f6db5; --accent-text: #9cc0f0; }
+html[data-theme='dark'][data-accent='verde'] { --accent: #2f7d52; --accent-text: #9be0b4; }
+html[data-theme='dark'][data-accent='grafite'] { --accent: #5a4a50; --accent-text: #d8ccd0; }
+html[data-theme='dark'][data-accent='dourado'] { --accent: #a9770f; --accent-text: #f0c35e; }
+html[data-theme='dark'][data-accent='militar'] { --accent: #5b6f43; --accent-text: #b9d29a; --rail: #26301c; --hl: #d8c07a; }
+html[data-theme='dark'][data-accent='marinho'] { --accent: #2b4f8c; --accent-text: #a9c4f2; --rail: #10203f; --hl: #f0c04a; }
+html[data-theme='dark'][data-accent='pastel'] { --accent: #a6841f; --accent-text: #f4dc8c; --rail: #2a2410; --rail-ink: #f6ebbd; --rail-soft: rgba(246,235,189,.66); --rail-hover: rgba(246,235,189,.12); --rail-active: #f4dc8c; --rail-active-ink: #2b230d; --hl: #f4dc8c; }
+html[data-area='admin'][data-theme='dark'] {
+  --canvas: color-mix(in srgb, var(--accent) 5%, #09090b);
+  --canvas-2: color-mix(in srgb, var(--accent) 6%, #18181b);
+}
+
+/* ---- Vidro: escuro com camadas translúcidas, desfoque e reflexo. O texto fica sempre sobre um painel escuro o bastante. ---- */
+html[data-skin='glass'] {
+  --canvas: transparent; --canvas-2: rgba(255,255,255,.06);
+  --surface: rgba(28,26,38,.58); --line: rgba(255,255,255,.14);
+  --ink: #f7f7fb; --ink-soft: #c4c4d0;
+  --shadow: 0 8px 32px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.10);
+  --glass-solid: rgba(24,22,34,.92);
+  --rail: color-mix(in srgb, var(--accent) 38%, rgba(20,18,30,.55));
+}
+html[data-skin='glass'], html[data-area='admin'][data-skin='glass'] { --canvas: transparent; --canvas-2: rgba(255,255,255,.06); }
+html[data-skin='glass'] body {
+  background:
+    radial-gradient(900px 520px at 8% -8%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 62%),
+    radial-gradient(800px 560px at 100% 6%, rgba(86,120,255,.28), transparent 60%),
+    radial-gradient(900px 640px at 50% 112%, color-mix(in srgb, var(--hl) 22%, transparent), transparent 62%),
+    linear-gradient(165deg, #0a0a12, #130f1c 55%, #090d14);
+  background-attachment: fixed;
+  background-color: #0a0a12;
+}
+html[data-skin='glass'] .card,
+html[data-skin='glass'] .btn-round,
+html[data-skin='glass'] .input,
+html[data-skin='glass'] .bg-white,
+html[data-skin='glass'] [role='dialog'] .pop,
+html[data-skin='glass'] .side-rail {
+  -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
+}
+html[data-skin='glass'] .card, html[data-skin='glass'] .btn-round { border-color: rgba(255,255,255,.14); }
+html[data-skin='glass'] .card { background: linear-gradient(155deg, rgba(255,255,255,.09), rgba(255,255,255,.03) 45%), var(--surface); }
+html[data-skin='glass'] .input { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); }
+html[data-skin='glass'] .bg-white { background-color: var(--surface); }
+html[data-skin='glass'] .side-rail { border-right: 1px solid rgba(255,255,255,.12); }
+html[data-skin='glass'] [role='dialog'] .pop { background: var(--glass-solid); border: 1px solid rgba(255,255,255,.16); }
+html[data-skin='glass'] header.sticky, html[data-skin='glass'] header.fixed { -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); }
+html[data-skin='glass'] .btn-primary { box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 6px 18px -8px color-mix(in srgb, var(--accent) 80%, black); }
+html[data-skin='glass'] .th { background: color-mix(in srgb, var(--accent) 70%, rgba(20,18,30,.6)); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-skin='glass'] { --surface: rgba(28,26,38,.92); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-skin='glass'] { --surface: rgba(28,26,38,.96); }
+  html[data-skin='glass'] .card, html[data-skin='glass'] .btn-round, html[data-skin='glass'] .input, html[data-skin='glass'] .bg-white, html[data-skin='glass'] [role='dialog'] .pop, html[data-skin='glass'] .side-rail, html[data-skin='glass'] header.sticky, html[data-skin='glass'] header.fixed { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+@layer base {
+  html {
+    font-size: var(--fs);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+  }
+  fieldset { min-width: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--canvas);
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+  }
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  ::selection {
+    background: var(--accent-100);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-wine);
+    outline-offset: 2px;
+  }
+  button { cursor: pointer; }
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+    min-height: 2.75rem; padding: .55rem 1.25rem; border-radius: 999px;
+    font-weight: 500; font-size: .95rem; transition: all .2s; white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary { background: var(--color-wine); color: var(--on-accent); }
+  .btn-primary:hover:not(:disabled) { background: var(--color-wine-dark); transform: translateY(-1px); box-shadow: 0 8px 20px -8px rgba(138,26,36,.55); }
+  .btn-outline { border-color: var(--color-wine); color: var(--color-wine); background: transparent; }
+  .btn-outline:hover:not(:disabled) { background: var(--color-wine-50); }
+  .btn-ghost { color: var(--ink); background: transparent; border-color: var(--line); }
+  .btn-ghost:hover:not(:disabled) { background: var(--color-cream-2); }
+  .btn-dark { background: var(--ink-bg); color: #fff; }
+  .btn-dark:hover:not(:disabled) { background: color-mix(in srgb, var(--ink-bg) 82%, white); }
+  .btn-gold { background: var(--gold); color: #231a1d; font-weight: 600; }
+  .btn-gold:hover:not(:disabled) { filter: brightness(.95); transform: translateY(-1px); }
+  .btn-light { background: #fff; color: #231a1d; }
+  .btn-light:hover:not(:disabled) { background: #f5f2f0; }
+  .btn-sm { min-height: 2.25rem; padding: .3rem .9rem; font-size: .85rem; }
+  .btn-icon { min-height: 2.25rem; width: 2.25rem; padding: 0; }
+  .card { background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 1.25rem; box-shadow: var(--shadow); min-width: 0; }
+  /* Cartão escuro de destaque (como o "Available Savings" da referência), na cor da marca */
+  .card-hero { background: linear-gradient(150deg, var(--accent-dark), var(--accent)); color: var(--on-accent); border-radius: 1.25rem; min-width: 0; }
+  /* Menu lateral na cor de destaque (v14) */
+  .side-rail { background: var(--rail); color: var(--rail-ink); }
+  .side-rail .nav-label { color: var(--rail-soft); }
+  .side-item { color: var(--rail-ink); opacity: .9; }
+  .side-item:hover { background: var(--rail-hover); opacity: 1; }
+  .side-item[aria-current='page'] { background: var(--rail-active); color: var(--rail-active-ink); opacity: 1; font-weight: 600; }
+  /* Rótulo de seção no menu lateral */
+  .nav-label { font-size: .7rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); padding: 0 .75rem; }
+  /* Botão redondo com contorno (cabeçalho) */
+  .btn-round { width: 2.75rem; height: 2.75rem; border-radius: 999px; border: 1px solid var(--line); display: grid; place-items: center; color: var(--ink); background: var(--surface); transition: background .2s, border-color .2s; flex-shrink: 0; position: relative; }
+  .btn-round:hover { border-color: var(--ink-soft); }
+  /* Selo de variação (+8% / -4%) */
+  .delta { display: inline-flex; align-items: center; gap: .15rem; font-size: .68rem; font-weight: 600; padding: .1rem .45rem; border-radius: .4rem; white-space: nowrap; }
+  .delta-up { background: #e4f2ea; color: #22603c; } .delta-down { background: var(--danger-bg); color: var(--danger); }
+  html[data-theme='dark'] .delta-up { background: #1d3327; color: #8fd9ae; }
+  /* Valor grande que nunca sai do cartão: encolhe com a largura do cartão */
+  .kpi-value { font-family: var(--font-display); font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: clamp(1rem, 12.5cqi, 2.3rem); overflow: hidden; text-overflow: ellipsis; }
+  .cq { container-type: inline-size; }
+  .input {
+    width: 100%; min-height: 2.75rem; padding: .6rem .9rem; border-radius: .85rem;
+    background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+    transition: border-color .2s, box-shadow .2s; font-size: 1rem;
+  }
+  .input:focus { outline: none; border-color: var(--color-wine); box-shadow: 0 0 0 3px var(--color-wine-100); }
+  .input[aria-invalid='true'] { border-color: var(--danger); background: var(--danger-bg); }
+  .label { display: block; font-size: .8rem; font-weight: 500; color: var(--color-ink-soft); margin-bottom: .35rem; letter-spacing: .02em; }
+  .eyebrow { font-size: .95rem; color: var(--accent-text); font-weight: 500; }
+  .chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .65rem; border-radius: 999px; font-size: .75rem; font-weight: 500; }
+  .tone-ok { background: #e4f2ea; color: #22603c; }
+  .tone-warn { background: #fbefd6; color: #8a5a0c; }
+  .tone-bad { background: var(--accent-100); color: var(--accent-dark); }
+  .tone-neutral { background: var(--canvas-2); color: var(--ink-soft); }
+  .tone-info { background: #e6ecf5; color: #2f4a7a; }
+  html[data-theme='dark'] .tone-ok { background: #1d3327; color: #8fd9ae; }
+  html[data-theme='dark'] .tone-warn { background: #3a2d12; color: #f0c35e; }
+  html[data-theme='dark'] .tone-bad { color: var(--accent-text); }
+  html[data-theme='dark'] .tone-info { background: #1c2a40; color: #9cc0f0; }
+  .toggle { position: relative; width: 2.75rem; height: 1.6rem; border-radius: 999px; background: var(--line); transition: background .2s; flex-shrink: 0; }
+  .toggle::after { content: ''; position: absolute; top: .2rem; left: .2rem; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+  .toggle[aria-checked='true'] { background: var(--accent); }
+  .toggle[aria-checked='true']::after { transform: translateX(1.15rem); }
+  .th { text-align: left; font-size: .78rem; color: var(--on-accent); background: var(--accent); font-weight: 600; letter-spacing: .02em; padding: .8rem .9rem; white-space: nowrap; border-bottom: 3px solid var(--hl); }
+  .th:first-child { border-top-left-radius: .9rem; border-bottom-left-radius: .9rem; }
+  .th:last-child { border-top-right-radius: .9rem; border-bottom-right-radius: .9rem; }
+  table:has(.th) { border-collapse: separate; border-spacing: 0; }
+  tr:first-child > .td { border-top: 0; }
+  .td { padding: .75rem .9rem; border-top: 1px solid var(--line); font-size: .92rem; vertical-align: middle; }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes pop { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: none; } }
+.pop { animation: pop .25s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .rise, .pop { animation: none; }
+}
+
+/* Tabelas viram cartões no celular: sem arrastar para o lado */
+@media (max-width: 767px) {
+  .rtable thead { display: none; }
+  .rtable, .rtable tbody { display: block; }
+  .rtable tr { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .9rem; padding: .85rem 1rem; border-bottom: 1px solid var(--color-line); }
+  .rtable td { display: block; border: 0; padding: 0; text-align: left !important; white-space: normal !important; min-width: 0; overflow-wrap: anywhere; }
+  .rtable td:first-child { grid-column: 1 / -1; }
+  .rtable td[data-l]::before { content: attr(data-l); display: block; font-size: .75rem; color: var(--color-ink-soft); font-weight: 500; }
+  .rtable td:empty { display: none; }
+  .rtable td[colspan] { grid-column: 1 / -1; }
+  .rtable td:last-child { grid-column: 1 / -1; }
+  .rtable td .inline-flex { flex-wrap: wrap; }
+}
+
+/* Modo escuro: o que o Tailwind pinta com cores fixas */
+html[data-theme='dark'] .bg-white { background-color: var(--surface); }
+html[data-theme='dark'] .text-wine,
+html[data-theme='dark'] .hover\:text-wine:hover { color: var(--accent-text); }
+html[data-theme='dark'] .border-wine { border-color: var(--accent-text); }
+html[data-theme='dark'] .text-wine-dark { color: var(--accent-text); }
+html[data-theme='dark'] .btn-outline { border-color: var(--accent-text); color: var(--accent-text); }
+html[data-theme='dark'] .btn-outline:hover:not(:disabled) { background: var(--accent-50); }
+html[data-theme='dark'] img:not([src$='.svg']) { filter: brightness(.92); }
+.text-danger { color: var(--danger); }
+
+/* Preferências do aparelho (Configurações > Aparência) */
+html[data-density='compact'] .td { padding: .4rem .7rem; }
+html[data-density='compact'] .btn { min-height: 2.35rem; }
+html[data-density='compact'] .btn-sm { min-height: 2rem; }
+html[data-density='compact'] .input { min-height: 2.35rem; padding-block: .4rem; }
+html[data-density='compact'] main .card.p-5, html[data-density='compact'] main .card.p-4 { padding: .85rem; }
+html[data-motion='off'] *, html[data-motion='off'] *::before, html[data-motion='off'] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+.recharts-text, .recharts-legend-item-text { fill: var(--ink-soft) !important; color: var(--ink-soft) !important; }
+
+.notice-warn { background: #fbefd6; color: #6b4408; border: 1px solid #f0d79a; }
+html[data-theme='dark'] .notice-warn { background: #3a2d12; color: #f0c35e; border-color: #5a4518; }
+
+/* Entrada das seções da landing: sobe 24px e aparece, uma vez. Só vale com script ligado e movimento normal. */
+html.reveal-on [data-reveal] { opacity: 0; transform: translateY(24px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); transition-delay: var(--d, 0ms); }
+html.reveal-on [data-reveal].in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { html.reveal-on [data-reveal] { opacity: 1; transform: none; transition: none; } }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Telas de toque (v21): alvos de toque de pelo menos 44 px, mesmo nos botões "pequenos" e nos ícones */
+@media (pointer: coarse) {
+  .btn-sm, .btn-icon { min-height: 2.75rem; }
+  .btn-icon { min-width: 2.75rem; width: 2.75rem; }
+  .toggle { position: relative; }
+  .toggle::before { content: ''; position: absolute; inset: -.7rem -.4rem; }
+  html[data-density='compact'] .btn, html[data-density='compact'] .btn-sm { min-height: 2.75rem; }
+  html[data-density='compact'] .input { min-height: 2.75rem; }
+  .btn:hover:not(:disabled) { transform: none; }
+  /* Chips, linhas clicáveis e abas dentro do conteúdo: ao menos 44 px de altura no toque (só cresce, nunca encolhe) */
+  :where(main, nav, header, form, [role='dialog']) button:not(.toggle):not([role='switch']):not(.sr-only):not(.w-6):not(.w-5):not(.w-4):not(.w-2\.5) { min-height: 2.75rem; }
+  /* Alvo de toque de 44 px para botões que não usam .btn */
+  .touch-44 { min-height: 2.75rem; min-width: 2.75rem; }
+  button.h-10, a.h-10, button.h-11, a.h-11, button.h-9, a.h-9, button.h-8, a.h-8 { min-height: 2.75rem; flex-shrink: 0; }
+  button.w-10, a.w-10, button.w-9, a.w-9, button.w-8, a.w-8 { min-width: 2.75rem; }
+}
+/* Telas com recorte (notch) e a barra de gestos: nada do conteúdo fica embaixo delas, nem na horizontal */
+@supports (padding: env(safe-area-inset-left)) {
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+}
+/* Modo "janela" do aplicativo instalado: sem seleção acidental de texto nos botões e sem puxar para atualizar no meio de um formulário */
+@media (display-mode: standalone) {
+  body { overscroll-behavior: none; }
+  button, .btn { -webkit-user-select: none; user-select: none; }
+}
+/* Botão desligado precisa parecer desligado também para quem usa contraste alto */
+@media (forced-colors: active) {
+  .btn:disabled { opacity: 1; border: 1px dashed GrayText; color: GrayText; }
+  .btn-primary { border-color: ButtonText; }
+}
+
+/* Logo: troca pelo CSS junto com o tema (antes dependia de ler o tema na hora de desenhar e sumia ao trocar) */
+.logo-d { display: none; }
+html[data-theme='dark'] .logo-l { display: none; }
+html[data-theme='dark'] .logo-d { display: block; }
+.logo-force-d .logo-l { display: none !important; }
+.logo-force-d .logo-d { display: block !important; }
+html[data-theme='dark'] img.logo-d, html[data-theme='dark'] img.logo-l { filter: none; }
+
+/* ============================================================
+   ERP / CRM (v22): sóbrio, denso e rápido. Só transições de 150 ms, sem movimento de entrada.
+   ============================================================ */
+html[data-area='admin'] .btn, html[data-area='admin'] .btn-round, html[data-area='admin'] .input, html[data-area='admin'] .side-item, html[data-area='admin'] .chip { transition-duration: .15s; }
+html[data-area='admin'] .btn:hover:not(:disabled) { transform: none; box-shadow: none; }
+html[data-area='admin'] .btn-primary:hover:not(:disabled) { filter: brightness(.94); }
+html[data-area='admin'] .btn { border-radius: .75rem; font-weight: 600; letter-spacing: .005em; }
+html[data-area='admin'] .rise, html[data-area='admin'] .pop { animation-duration: .15s; }
+/* Hierarquia de ações: primária (cheia), secundária (contorno), terciária (fantasma), destrutiva (vermelha) */
+.btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn-danger:hover:not(:disabled) { filter: brightness(.92); }
+html[data-theme='dark'] .btn-danger { background: #c4372c; border-color: #c4372c; color: #fff; }
+.btn-danger-ghost, html[data-area='admin'] .btn-ghost.text-danger, html[data-area='admin'] .btn-outline.text-danger { color: var(--danger); border-color: var(--danger-line); background: transparent; }
+.btn-danger-ghost:hover:not(:disabled), html[data-area='admin'] .btn-ghost.text-danger:hover:not(:disabled), html[data-area='admin'] .btn-outline.text-danger:hover:not(:disabled) { background: var(--danger-bg); border-color: var(--danger); }
+html[data-area='admin'] .btn-ghost { border-color: var(--line); }
+html[data-area='admin'] .btn-ghost:hover:not(:disabled) { background: var(--canvas-2); border-color: color-mix(in srgb, var(--ink) 25%, var(--line)); }
+/* Cartões e formulários: respiro e foco claro */
+html[data-area='admin'] .card { border-radius: 1rem; border-color: var(--line); }
+html[data-area='admin'] .input { border-radius: .7rem; padding: .65rem 1rem; }
+html[data-area='admin'] .input:hover:not(:focus) { border-color: color-mix(in srgb, var(--ink) 28%, var(--line)); }
+html[data-area='admin'] .label { font-size: .78rem; font-weight: 600; margin-bottom: .4rem; text-transform: none; }
+html[data-area='admin'] :focus-visible { outline-width: 2px; outline-offset: 2px; }
+/* Tabelas: cabeçalho fixo ao rolar, linha em destaque ao passar o mouse, números alinhados */
+table:has(.th) { font-variant-numeric: tabular-nums; }
+table:has(.th) thead .th { position: sticky; top: 0; z-index: 1; }
+table:has(.th) tbody tr { transition: background-color .15s; }
+table:has(.th) tbody tr:hover > .td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+table:has(.th) tbody tr:focus-within > .td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+/* Selos de situação: borda fina e peso, legíveis em qualquer tema */
+.chip { font-weight: 600; letter-spacing: .01em; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
+.tone-warn { background: #fbefd6; color: #7a4f08; }
+/* Barra lateral: respiro e leitura */
+.side-item { transition: background-color .15s, color .15s, opacity .15s; }
+html[data-theme='dark'] .tone-ok { background: #16281d; }
+/* Em telas de toque o ERP continua com os alvos grandes; no mouse fica mais denso */
+@media (pointer: fine) {
+  html[data-area='admin'][data-density='comfortable'] .td { padding: .65rem .9rem; }
+  html[data-area='admin'] .btn { min-height: 2.5rem; }
+  html[data-area='admin'] .btn-sm { min-height: 2.1rem; }
+}
+
+/* ============================================================
+   Site (v22): entrada escalonada, brilho que segue o cursor e botões vivos. Só transform e opacity.
+   ============================================================ */
+@keyframes hero-in { from { opacity: 0; transform: translate3d(0, 22px, 0); } to { opacity: 1; transform: none; } }
+html:not([data-area='admin']) .hero-in { animation: hero-in .8s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 110ms + 80ms); }
+html:not([data-area='admin']) .btn { transition: transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s, background-color .2s, opacity .2s; will-change: transform; }
+html:not([data-area='admin']) .btn:active:not(:disabled) { transform: translateY(0) scale(.97); }
+/* Cartões com elevação e brilho que seguem o cursor (variáveis --mx/--my vêm do JS, sem repintar o layout).
+   A elevação usa a propriedade `translate`, que não briga com o `transform` da entrada ao rolar. `.glow` é só o brilho. */
+.lift, .glow { position: relative; }
+.lift { transition: translate .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s; }
+.lift::after, .glow::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s; background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,.28), transparent 60%); }
+html.reveal-on [data-reveal].lift { transition-property: opacity, transform, translate, box-shadow; transition-duration: .7s, .7s, .25s, .25s; }
+html.reveal-on [data-reveal].lift:hover { transition-delay: 0ms; }
+@media (hover: hover) and (pointer: fine) {
+  .lift:hover { translate: 0 -4px; box-shadow: 0 18px 40px -22px rgba(24,10,14,.5); }
+  .lift:hover::after, .glow:hover::after { opacity: 1; }
+}
+html[data-theme='dark'] .lift::after, html[data-theme='dark'] .glow::after { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,.12), transparent 60%); }
+@media (prefers-reduced-motion: reduce) { html:not([data-area='admin']) .hero-in { animation: none; } .lift, .lift:hover { translate: none; transition: none; } .lift::after, .glow::after { display: none; } }html[data-motion='off'] .hero-in { animation: none !important; }
+
+/* ============================================================
+   Impressão (v22): a tela do app nunca vaza para o papel
+   ============================================================ */
+@media print {
+  html, html[data-theme='dark'], html[data-skin='glass'] { background: #fff !important; color: #000 !important; color-scheme: light; }
+  body { background: #fff !important; padding: 0 !important; }
+  *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; text-shadow: none !important; }
+  .card { box-shadow: none !important; background: #fff !important; }
+  .no-print, aside.side-rail, [role='tablist'], nav[aria-label='ERP'], .toaster, [data-statusbar] { display: none !important; }
+  table { break-inside: auto; } tr, img, .card { break-inside: avoid; }
+  thead { display: table-header-group; }
+  a[href^='#'] { text-decoration: none; color: inherit; }
+}
+/* Amarelo pastel (claro): o menu é claro, então a logo e o chapéu da marca trocam para a versão escura */
+html[data-accent='pastel']:not([data-theme='dark']) .side-rail .logo-force-d .logo-l { display: block !important; }
+html[data-accent='pastel']:not([data-theme='dark']) .side-rail .logo-force-d .logo-d { display: none !important; }
+html[data-accent='pastel']:not([data-theme='dark']) .side-rail img[aria-hidden]:not(.logo-d) { filter: brightness(0) opacity(.72); }
+/* Telas cheias (editor de documento) precisam de fundo sólido no Vidro, senão o app aparece por trás */
+html[data-skin='glass'] [role='dialog'].bg-cream { background: #14121c; }
+html[data-skin='glass'] [role='dialog'].bg-cream > div.bg-white { background: #1b1826; }
