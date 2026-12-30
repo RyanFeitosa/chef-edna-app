@@ -35,7 +35,7 @@ export const Input = ({ invalid, className, ...p }: InputHTMLAttributes<HTMLInpu
 export const Select = ({ invalid, className, ...p }: SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }) => <select aria-invalid={invalid || undefined} {...p} className={cx(className)} />
 export const Textarea = ({ invalid, className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }) => <textarea rows={3} aria-invalid={invalid || undefined} {...p} className={cx(className)} />
 
-export function Modal({ title, onClose, children, wide = false, footer }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+export function Modal({ title, onClose, children, wide = false, footer, top = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; /** Acima de tudo, inclusive do editor de documentos em tela cheia */ top?: boolean }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', h)
@@ -46,7 +46,7 @@ export function Modal({ title, onClose, children, wide = false, footer }: { titl
     }
   }, [onClose])
   return (
-    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={title}>
+    <div className={`fixed inset-0 ${top ? 'z-[500]' : 'z-[70]'} flex items-end sm:items-center justify-center`} role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-rail/50" onClick={onClose} />
       <div className={`pop relative bg-cream w-full ${wide ? 'sm:max-w-3xl' : 'sm:max-w-xl'} max-h-[92dvh] flex flex-col rounded-t-[1.75rem] sm:rounded-[1.75rem] shadow-2xl`}>
         <header className="flex items-center justify-between px-5 sm:px-7 pt-5 pb-3">
