@@ -353,9 +353,15 @@ export function WebEditor({ html, title, onClose, onSave, onReset, customized }:
       d.addEventListener('pointerup', up)
       d.addEventListener('pointercancel', up)
     })
+    // Zoom do documento: Ctrl + roda do mouse e Ctrl + / Ctrl - / Ctrl 0
+    const stepZoom = (dir: number) => setZoom((z) => Math.min(3, Math.max(0.5, +(z + dir * 0.1).toFixed(2))))
+    d.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); stepZoom(e.deltaY < 0 ? 1 : -1) } }, { passive: false })
     d.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase()
-      if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() }
+      if ((e.ctrlKey || e.metaKey) && (k === '+' || k === '=')) { e.preventDefault(); stepZoom(1) }
+      else if ((e.ctrlKey || e.metaKey) && (k === '-' || k === '_')) { e.preventDefault(); stepZoom(-1) }
+      else if ((e.ctrlKey || e.metaKey) && k === '0') { e.preventDefault(); setZoom(1) }
+      else if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() }
       else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }
       else if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); duplicateRef.current() }
       else if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); document.getElementById('__save')?.click() }
@@ -686,9 +692,9 @@ export function WebEditor({ html, title, onClose, onSave, onReset, customized }:
           ? <button className="btn btn-danger btn-sm" onClick={() => { onReset(); onClose() }}>Confirmar: voltar ao modelo</button>
           : <button className="btn btn-ghost btn-sm" onClick={() => setArm('reset')}><RotateCcw size={15} /> Voltar ao modelo</button>)}
         <span className="inline-flex items-center gap-0.5" role="group" aria-label="Zoom">
-          <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))} disabled={zoom <= 0.5} aria-label="Diminuir o zoom"><ZoomOut size={16} /></button>
-          <button className="btn btn-ghost btn-sm min-w-16 tabular-nums" onClick={() => setZoom(1)} title="Ajustar à largura">{zoom === 1 ? "Ajustado" : `${Math.round(zoom * 100)}%`}</button>
-          <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setZoom((z) => Math.min(2, +(z + 0.25).toFixed(2)))} disabled={zoom >= 2} aria-label="Aumentar o zoom"><ZoomIn size={16} /></button>
+          <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))} disabled={zoom <= 0.5} aria-label="Diminuir o zoom" title="Diminuir o zoom (Ctrl -)"><ZoomOut size={16} /></button>
+          <button className="btn btn-ghost btn-sm min-w-16 tabular-nums" onClick={() => setZoom(1)} title="Voltar a ajustar à largura (Ctrl 0)">{zoom === 1 ? "Ajustado" : `${Math.round(zoom * 100)}%`}</button>
+          <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setZoom((z) => Math.min(3, +(z + 0.1).toFixed(2)))} disabled={zoom >= 3} aria-label="Aumentar o zoom" title="Aumentar o zoom (Ctrl + ou Ctrl e roda do mouse)"><ZoomIn size={16} /></button>
         </span>
         <span className="hidden sm:block w-px h-6 bg-line" aria-hidden />
         <button className="btn btn-ghost btn-sm" onClick={printIt} title="Abre a impressão do navegador"><Printer size={15} /> Imprimir</button>
