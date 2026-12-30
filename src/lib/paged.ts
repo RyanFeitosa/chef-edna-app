@@ -10,7 +10,8 @@ import F1 from '@/assets/proposta/foto1.jpg?inline'
 import F2 from '@/assets/proposta/foto2.jpg?inline'
 import F3 from '@/assets/proposta/foto3.jpg?inline'
 import F4 from '@/assets/proposta/foto4.jpg?inline'
-import { allCats, ALWAYS_DESSERT, FROZEN_MENU } from './catalog'
+import SIGN_EDNA from '@/assets/assinatura-edna.svg?inline'
+import { allCats, FROZEN_MENU } from './catalog'
 import type { Doc, Settings } from './store'
 import { contractClauses, perPerson, proposalTotal } from './templates'
 import { waTo } from './phone'
@@ -109,6 +110,7 @@ ${FOOTER_CSS}
 .clause b{color:var(--vinho)}
 .csigs{display:grid;grid-template-columns:1fr 1fr;gap:16mm 12mm;margin-top:14mm}
 .csigs div{border-top:.35mm solid var(--grafite);padding-top:1.6mm;text-align:center;font-size:8.4pt;color:var(--grafite)}
+.csigs .sg{position:relative}.csigs .sg img{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% - 3mm);height:20mm;mix-blend-mode:multiply;pointer-events:none}
 .csigs small{display:block;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;font-size:7pt;margin-top:.6mm}
 .blank{color:var(--muted)}
 .k-title{font-family:var(--display);font-weight:600;color:var(--vinho);font-size:22pt;text-align:center;margin:1mm 0 2mm}
@@ -121,16 +123,16 @@ ${FOOTER_CSS}
 .cols li{break-inside:avoid;padding:.25mm 0 .25mm 4mm;position:relative}
 .cols li::before{content:"•";position:absolute;left:.4mm;top:.25mm;color:var(--vinho);font-weight:700;line-height:inherit}
 .qty{display:inline-block;min-width:9mm;font-weight:700;color:var(--vinho)}
-.menu3{display:grid;grid-template-columns:1fr 2fr;gap:0 7mm;align-items:start}
+.menu3{font-size:11pt;display:grid;grid-template-columns:1fr 2fr;gap:0 7mm;align-items:start}
 .menu3 .h2{margin-top:0}
 .menu3 .side{background:var(--rose);border-radius:3mm;padding:4.5mm 4.6mm;display:grid;gap:3.2mm}
 .menu3 .side>.fact:not(:last-child){border-bottom:.35mm solid var(--vinho);border-bottom-color:color-mix(in srgb,var(--vinho) 28%,transparent);padding-bottom:3.2mm}
-.menu3 .fact b{display:block;font-size:6.8pt;letter-spacing:.14em;text-transform:uppercase;color:var(--vinho);font-weight:700;margin-bottom:.5mm}
-.menu3 .fact span{display:block;font-size:10pt;line-height:1.3}
-.menu3 .fact .items{font-size:9.4pt;gap:.3mm}
+.menu3 .fact b{display:block;font-size:7.6pt;letter-spacing:.14em;text-transform:uppercase;color:var(--vinho);font-weight:700;margin-bottom:.5mm}
+.menu3 .fact span{display:block;font-size:1em;line-height:1.3}
+.menu3 .fact .items{font-size:.95em;gap:.3mm}
 .menu3 .mcols{column-count:1}
 .menu3 .mcols>div{break-inside:avoid;margin:0 0 2.6mm}
-.menu3 .mcols h3{margin:0 0 .8mm;font-size:7.8pt;letter-spacing:.14em;text-transform:uppercase;color:var(--vinho);font-weight:700;border-bottom:.3mm solid var(--linha);padding-bottom:1mm}
+.menu3 .mcols h3{margin:0 0 .8mm;font-size:.78em;letter-spacing:.14em;text-transform:uppercase;color:var(--vinho);font-weight:700;border-bottom:.3mm solid var(--linha);padding-bottom:1mm}
 .menu3 .check{font-size:inherit;margin:0;gap:0}
 .menu3 .check li{padding:.5mm 1mm}
 .menu3 .check li::before{width:min(4.2mm,1.4em);height:min(4.2mm,1.4em)}
@@ -146,7 +148,7 @@ ${FOOTER_CSS}
 const PAGINATE = `(function(){
 function fits(page){var body=page.querySelector('.body'),flow=page.querySelector('.flow');var b=body.getBoundingClientRect();var pb=parseFloat(getComputedStyle(body).paddingBottom)||0;for(var i=0;i<flow.children.length;i++){if(flow.children[i].getBoundingClientRect().bottom>b.bottom-pb+1)return false}return true}
 function run(){
-document.querySelectorAll('.page[data-flow]').forEach(function(p){var m=p.querySelector('.menu3');if(!m)return;var fs=10.5;while(!fits(p)&&fs>9.4){fs-=.3;m.style.fontSize=fs+'pt'}if(!fits(p)){var body=p.querySelector('.body'),bb=body.getBoundingClientRect(),pb=parseFloat(getComputedStyle(body).paddingBottom)||0;while(m.getBoundingClientRect().bottom>bb.bottom-pb+1&&fs>7.4){fs-=.3;m.style.fontSize=fs+'pt'}}});
+document.querySelectorAll('.page[data-flow]').forEach(function(p){var m=p.querySelector('.menu3');if(!m)return;var fs=11;while(!fits(p)&&fs>9.4){fs-=.3;m.style.fontSize=fs+'pt'}if(!fits(p)){var body=p.querySelector('.body'),bb=body.getBoundingClientRect(),pb=parseFloat(getComputedStyle(body).paddingBottom)||0;while(m.getBoundingClientRect().bottom>bb.bottom-pb+1&&fs>7.4){fs-=.3;m.style.fontSize=fs+'pt'}}});
 document.querySelectorAll('.page[data-flow]').forEach(function(start){var cur=start,guard=0;
 while(guard++<30&&!fits(cur)){var flow=cur.querySelector('.flow');var next=cur.cloneNode(true);next.querySelectorAll('.only-first').forEach(function(e){e.remove()});var nflow=next.querySelector('.flow');nflow.innerHTML='';cur.after(next);
 while(!fits(cur)&&flow.children.length){var last=flow.lastElementChild;
@@ -201,8 +203,6 @@ export function menuGroups(d: Doc, merged = true) {
   }
   if (m.includes('entradas')) join(MERGES.entradas.name, MERGES.entradas.cats)
   if (m.includes('pratos')) join(MERGES.pratos.name, [...MERGES.pratos.cats, ...(m.includes('quiches') ? MERGES.quiches.cats : []), ...(m.includes('acomp') ? MERGES.acomp.cats : [])])
-  const des = groups.find((g) => g.cat === 'Sobremesas')
-  if (des && !des.items.includes(ALWAYS_DESSERT)) des.items.push(ALWAYS_DESSERT)
   return groups
 }
 
@@ -211,12 +211,12 @@ const grpHtml = (g: { cat: string; items: string[] }) => `<div><h3>${esc(g.cat)}
 const when = (d: Doc) => (d.date ? `${fmtLong(d.date)} (${fmtWeekday(d.date)})` : 'A definir')
 
 function eventGrid(rows: [string, string, boolean?][]) {
-  return `<div class="egrid">${rows.map(([k, v, w]) => `<div${w ? ' class="w"' : ''}><b>${k}</b>${esc(v)}</div>`).join('')}</div>`
+  return `<div class="egrid">${rows.map(([k, v, w]) => `<div${w ? ' class="w"' : ''}><b>${k}</b>${k === 'Cliente' ? `<strong>${esc(v)}</strong>` : esc(v)}</div>`).join('')}</div>`
 }
 
 /** Folha do cardápio: detalhes do evento numa coluna à esquerda e o conteúdo em duas colunas no centro e à direita */
 function menu3(sideTitle: string, facts: [string, string][], extra: string, mainTitle: string, main: string) {
-  return `<div class="menu3"><div><h2 class="h2 keep">${sideTitle}</h2><div class="side">${facts.map(([k, v]) => `<div class="fact"><b>${k}</b><span>${esc(v)}</span></div>`).join('')}${extra}</div></div><div><h2 class="h2 keep">${mainTitle}</h2><div class="mcols">${main}</div></div></div>`
+  return `<div class="menu3"><div><h2 class="h2 keep">${sideTitle}</h2><div class="side">${facts.map(([k, v]) => `<div class="fact"><b>${k}</b><span${k === 'Cliente' ? ' style="font-weight:700"' : ''}>${esc(v)}</span></div>`).join('')}${extra}</div></div><div><h2 class="h2 keep">${mainTitle}</h2><div class="mcols">${main}</div></div></div>`
 }
 
 /** Equipamentos: um só vira a frase do modelo; vários viram lista */
@@ -268,7 +268,7 @@ function proposal(d: Doc) {
   const menuPage = [
     menu3('Detalhes do evento', [['Cliente', d.client], ['Tipo de evento', cap(d.eventType || '—')], ['Data', when(d)], ['Horário', d.time ? d.time.replace(':', 'h') : '—'], ['Local', placeOf(d.place)], ['Convidados', guestsOf(d.guests)]],
       eqs.length ? `<div class="fact"><b>Equipamentos</b><ul class="items">${eqs.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '',
-      'Menu', `${groups.length ? groups.map(grpHtml).join('') : '<p class="blank">Menu a definir.</p>'}${drinks.length ? grpHtml({ cat: 'Bebidas', items: drinks }) : ''}${grpHtml({ cat: 'Staff', items: staff })}`),
+      'Menu', `${groups.length ? groups.map(grpHtml).join('') : '<p class="blank">Menu a definir.</p>'}${drinks.length ? grpHtml({ cat: 'Bebidas', items: drinks }) : ''}${staff.length ? grpHtml({ cat: 'Staff', items: staff }) : ''}`),
   ]
   const blocks = [
     `<h2 class="h2 keep" style="margin-top:0">Investimento</h2>`,
@@ -283,7 +283,7 @@ ${d.minGuests ? `<div><dt>Serviço mínimo</dt><dd>${d.minGuests} pessoas</dd></
     `<div class="close2"><p class="valid">Proposta válida por <b>${d.validity} ${d.validity === 1 ? 'dia' : 'dias'}</b></p><p>${esc(S.city)}, ${fmtLong(d.updated)}.</p></div>`,
     acceptBlock(d),
   ]
-  const sub = `${esc(cap(d.eventType || 'evento'))} · ${esc(d.client)}`
+  const sub = `${esc(cap(d.eventType || 'evento'))} · <b>${esc(d.client)}</b>`
   const letter = d.intro.trim() ? page(letterBlocks(d, d.client, true).filter(Boolean).join('\n'), 'Proposta', sub) : ''
   return wrap(d.title, letter + page(menuPage.join('\n'), 'Proposta', sub) + page(blocks.filter(Boolean).join('\n'), 'Proposta', sub))
 }
@@ -302,7 +302,7 @@ function kitchen(d: Doc) {
       'Pratos <span style="font-family:var(--sans,inherit);font-size:8pt;color:var(--muted);font-weight:400">· marque com X quando concluir</span>',
       `${groups.length ? groups.map((g) => `<div><h3>${esc(g.cat)}</h3><ul class="check">${g.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('') : '<p class="blank">Nenhum prato escolhido.</p>'}${drinks.length ? `<div><h3>Bebidas</h3><ul class="check">${drinks.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : ''}`),
   ]
-  return wrap(`Ordem de cozinha — ${d.client}`, page(blocks.filter(Boolean).join('\n'), 'Ordem de cozinha', `${esc(d.client)} · uso interno`))
+  return wrap(`Ordem de cozinha — ${d.client}`, page(blocks.filter(Boolean).join('\n'), 'Ordem de cozinha', `<b>${esc(d.client)}</b> · uso interno`))
 }
 
 /** Cardápio de divulgação: todas as opções e quantas o cliente escolhe em cada grupo */
@@ -317,7 +317,7 @@ function promoMenu(d: Doc) {
     `<h1 class="ctitle">${esc(d.title)}</h1>`,
     `<h2 class="h2 keep" style="margin-top:0">Menu</h2>`,
     ...groups.flatMap((g) => [`<div class="pmenu keep"><h3>${esc(g.cat)} <span>– escolher até ${g.max} ${g.max === 1 ? 'opção' : 'opções'}</span></h3></div>`, `<ul class="cols">${g.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`]),
-    `<div class="row2">${drinks.length ? grpHtml({ cat: 'Bebidas', items: drinks }) : ''}${grpHtml({ cat: 'Staff', items: staff })}</div>`,
+    `<div class="row2">${drinks.length ? grpHtml({ cat: 'Bebidas', items: drinks }) : ''}${staff.length ? grpHtml({ cat: 'Staff', items: staff }) : ''}</div>`,
     equipHtml(d.equip),
     d.obs.trim() ? `<p class="para" style="white-space:pre-line">${bold(d.obs)}</p>` : '',
     `<p style="text-align:center;margin-top:6mm;color:var(--muted)">Cardápio atualizado em ${fmtLong(d.updated)}.<br><b style="color:var(--vinho)">À disposição,</b><br><span style="font-family:var(--display);font-size:13pt;color:var(--grafite)">Chef Edna Francysca</span></p>`,
@@ -341,7 +341,7 @@ function frozenKitchen(d: Doc) {
       'Pratos congelados <span style="font-family:var(--sans,inherit);font-size:8pt;color:var(--muted);font-weight:400">· marque com X quando concluir</span>',
       dishes.length ? byCat.filter((g) => g.items.length).map((g) => `<div><h3>${esc(g.cat)}</h3><ul class="check">${g.items.map((x) => `<li><span class="qty">${x.qty}×</span>${esc(x.name)}</li>`).join('')}</ul></div>`).join('') : '<p class="blank">Nenhum prato escolhido na fatura.</p>'),
   ]
-  return wrap(`Ordem de cozinha — ${d.client}`, page(blocks.filter(Boolean).join('\n'), 'Ordem de cozinha', `Pratos congelados · ${esc(d.client)}`), 'azul')
+  return wrap(`Ordem de cozinha — ${d.client}`, page(blocks.filter(Boolean).join('\n'), 'Ordem de cozinha', `Pratos congelados · <b>${esc(d.client)}</b>`), 'azul')
 }
 
 function menuDoc(d: Doc) {
@@ -365,7 +365,7 @@ function contract(d: Doc) {
 ${clauses.map((c, i) => `<p class="clause"><b>CLÁUSULA ${i + 1}ª –</b> ${esc(c)}</p>`).join('')}
 <p class="clause">E por estarem assim justos e contratados, as partes assinam o presente instrumento em duas (2) vias de igual teor e forma, na presença de duas (2) testemunhas, para que surta seus legais e jurídicos efeitos.</p>
 <p class="clause">${esc(S.city)}, ${fmtLong(d.updated)}.</p>
-<div class="csigs"><div>${esc(S.signer)}<small>Contratada</small></div><div>${esc(p.name || d.client)}<small>Contratante</small></div><div>&nbsp;<small>Testemunha 1</small></div><div>&nbsp;<small>Testemunha 2</small></div></div>`, 'Contrato', 'Prestação de serviços de buffet'))
+<div class="csigs"><div class="sg"><img src="${SIGN_EDNA}" alt="">${esc(S.signer)}<small>Contratada</small></div><div>${esc(p.name || d.client)}<small>Contratante</small></div><div>&nbsp;<small>Testemunha 1</small></div><div>&nbsp;<small>Testemunha 2</small></div></div>`, 'Contrato', 'Prestação de serviços de buffet'))
 }
 
 /** Documento simples com o cabeçalho padrão (agenda, lista de staff, relatórios) */

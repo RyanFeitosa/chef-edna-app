@@ -1,9 +1,8 @@
 import { APP_VERSION_LABEL } from '@/lib/version'
 import { useEffect, useState } from 'react'
-import { Download, Mail, Send, ShieldCheck } from 'lucide-react'
+import { Download, Mail, Send, ShieldCheck, Star } from 'lucide-react'
 import { useSite, phoneLabel } from '@/lib/site'
 import { Header, Hero, Highlights, SectionHead, Services, Steps, WhyUs, fmtAvg } from './Showcase'
-import { Demo } from './Demo'
 import { usePublicReviews } from '@/lib/library'
 import { submit as enviarNaFila } from '@/lib/outbox'
 import { EVENT_MENUS, FROZEN_PLANS } from '@/lib/catalog'
@@ -23,7 +22,6 @@ export default function Landing({ install }: { install?: () => void }) {
       <WhyUs />
       <Services />
       <Steps />
-      <Demo />
       <Reviews />
       <Footer install={install} />
     </div>
@@ -62,12 +60,16 @@ function useReveal() {
   }, [])
 }
 
+/** Rótulo da nota, como nas avaliações do Google Maps */
+const STAR_LABEL = ['', 'Bem abaixo do esperado', 'Abaixo do esperado', 'Bom', 'Muito bom', 'Excepcional']
+
 /** Avaliações dos clientes (v14): lista das aprovadas e formulário. Toda avaliação nova espera a aprovação da Chef no app. */
 function Reviews() {
   const { set } = useDB()
   const all = usePublicReviews()
   const [more, setMore] = useState(false)
-  const [f, setF] = useState({ name: '', kind: 'evento' as Review['kind'], what: '', stars: 5, text: '', hp: '' })
+  const [f, setF] = useState({ name: '', kind: 'evento' as Review['kind'], what: '', stars: 0, text: '', hp: '' })
+  const [hover, setHover] = useState(0)
   const [err, setErr] = useState('')
   const [sent, setSent] = useState(false)
   useEffect(() => {
@@ -85,6 +87,7 @@ function Reviews() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (f.hp) return // campo escondido: só robô preenche
+    if (f.stars < 1) return setErr('Toque nas estrelas para dar a sua nota.')
     if (!f.name.trim()) return setErr('Informe o seu nome.')
     if (!f.what) return setErr(f.kind === 'evento' ? 'Escolha o evento ou cardápio que você contratou.' : 'Escolha a diária de pratos congelados.')
     if (f.text.trim().length < 5) return setErr('Escreva uma pequena descrição de como foi.')
@@ -126,18 +129,28 @@ function Reviews() {
               <span className="mx-auto w-14 h-14 rounded-full bg-[#25a35a] grid place-items-center"><Send size={24} /></span>
               <b className="block font-display text-2xl mt-4">Obrigado!</b>
               <p className="text-white/75 mt-2">Sua avaliação foi enviada. Ela aparece aqui no site assim que a Chef aprovar.</p>
-              <button type="button" className="btn btn-light mt-5" onClick={() => { setSent(false); setF({ name: '', kind: 'evento', what: '', stars: 5, text: '', hp: '' }) }}>Enviar outra</button>
+              <button type="button" className="btn btn-light mt-5" onClick={() => { setSent(false); setF({ name: '', kind: 'evento', what: '', stars: 0, text: '', hp: '' }) }}>Enviar outra</button>
             </div>
           ) : (
             <>
               <b className="font-display text-2xl block">Avalie a Chef</b>
               <p className="text-white/70 text-sm mt-1">Conte como foi. A avaliação aparece no site depois de aprovada.</p>
+              <div className="mt-6 flex flex-col items-center text-center" onMouseLeave={() => setHover(0)}>
+                <span className="inline-flex items-center gap-1.5" role="radiogroup" aria-label="Sua nota">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button key={n} type="button" role="radio" aria-checked={f.stars === n} aria-label={`${n} ${n === 1 ? 'estrela' : 'estrelas'}: ${STAR_LABEL[n]}`} onMouseEnter={() => setHover(n)} onClick={() => setF({ ...f, stars: n })} className="touch-44 grid place-items-center p-1 rounded-full transition-transform hover:scale-110">
+                      <Star size={40} strokeWidth={1.5} className={n <= (hover || f.stars) ? 'fill-[#f2b81c] text-[#f2b81c]' : 'text-white/35'} />
+                    </button>
+                  ))}
+                </span>
+                <b className="mt-1 h-6 font-medium">{STAR_LABEL[hover || f.stars] ?? ''}</b>
+              </div>
               <div className="mt-6 grid gap-5 lg:grid-cols-3">
                 <div><label className="label !text-white/75" htmlFor="av-nome">Seu nome *</label><input id="av-nome" className="input !bg-white/10 !border-white/20 !text-white" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /></div>
                 <div>
                   <p className="label !text-white/75">O que você contratou? *</p>
-                  <div className="inline-flex rounded-full border border-white/25 p-0.5" role="group" aria-label="Serviço">
-                    {([['evento', 'Evento'], ['congelados', 'Pratos congelados']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={f.kind === k} onClick={() => setF({ ...f, kind: k, what: '' })} className={`touch-44 px-4 py-1.5 rounded-full text-sm transition-colors ${f.kind === k ? 'bg-[#fff] text-[#231a1d]' : 'text-white/75 hover:text-white'}`}>{l}</button>)}
+                  <div className="flex w-full h-[46px] rounded-full border border-white/25 p-0.5" role="group" aria-label="Serviço">
+                    {([['evento', 'Evento'], ['congelados', 'Pratos congelados']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={f.kind === k} onClick={() => setF({ ...f, kind: k, what: '' })} className={`touch-44 flex-1 px-3 rounded-full text-sm whitespace-nowrap transition-colors ${f.kind === k ? 'bg-[#fff] text-[#231a1d]' : 'text-white/75 hover:text-white'}`}>{l}</button>)}
                   </div>
                 </div>
                 <div>
@@ -147,9 +160,8 @@ function Reviews() {
                     {whatOptions.map((o) => <option key={o} value={o} className="text-ink">{o}</option>)}
                   </select>
                 </div>
-                <div className="lg:col-span-3 grid gap-5 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-10 items-start">
-                  <div><p className="label !text-white/75">Sua nota (0 a 5 estrelas)</p><Stars value={f.stars} onChange={(stars) => setF({ ...f, stars })} size={30} /></div>
-                  <div><label className="label !text-white/75" htmlFor="av-texto">Conte como foi *</label><textarea id="av-texto" rows={3} maxLength={500} className="input !bg-white/10 !border-white/20 !text-white" value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /><span className="text-xs text-white/50">{f.text.length}/500</span></div>
+                <div className="lg:col-span-3">
+                  <label className="label !text-white/75" htmlFor="av-texto">Conte como foi a sua experiência *</label><textarea id="av-texto" rows={4} maxLength={500} placeholder="Conte como foi a sua experiência com a Chef" className="input !bg-white/10 !border-white/20 !text-white resize-y min-h-28" value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /><span className="block text-right mt-1 text-xs text-white/50">{f.text.length}/500</span>
                 </div>
                 <input tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] w-px h-px opacity-0" name="site" value={f.hp} onChange={(e) => setF({ ...f, hp: e.target.value })} />
                 {err && <p role="alert" className="lg:col-span-3 text-sm text-[#ffb4ab]">{err}</p>}
@@ -183,7 +195,6 @@ function Footer({ install }: { install?: () => void }) {
         <div>
           <p data-reveal className="font-display text-[clamp(2rem,4vw,3.4rem)] leading-[1.02] max-w-md">Um sabor inesquecível para o seu evento.</p>
           <p className="text-white/70 mt-5">{site.delivery}</p>
-          <p className="text-white/40 text-xs mt-3">{APP_VERSION_LABEL}</p>
           {install && <button onClick={install} className="btn mt-6 border-white/30 text-white hover:bg-white/10"><Download size={16} /> Instalar aplicativo</button>}
         </div>
         <ul className="grid sm:grid-cols-3 gap-4">
@@ -198,7 +209,7 @@ function Footer({ install }: { install?: () => void }) {
         </ul>
       </div>
       <p aria-hidden className="max-w-[88rem] mx-auto px-4 sm:px-6 mt-14 lg:mt-20 pb-[.12em] font-display font-semibold leading-[1.05] tracking-[-.03em] text-[clamp(3rem,13vw,13rem)] text-white whitespace-nowrap">Chef Edna</p>
-      <p className="max-w-[88rem] mx-auto px-4 sm:px-6 py-6 text-sm text-white/60 relative bg-rail">© 2026 Chef Edna Francysca · Buffet de eventos · São Paulo/SP</p>
+      <p className="max-w-[88rem] mx-auto px-4 sm:px-6 py-6 text-sm text-white/60 relative bg-rail">© 2026 Chef Edna Francysca · Buffet de eventos · São Paulo/SP<span className="float-right text-white/25 text-xs leading-5">{APP_VERSION_LABEL.replace('Versão ', 'v')} · <a href="#/login" className="hover:text-white/70 transition-colors" aria-label="Acesso restrito da equipe">Equipe</a></span></p>
     </footer>
   )
 }

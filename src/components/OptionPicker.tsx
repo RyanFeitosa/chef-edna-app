@@ -26,6 +26,10 @@ export default function OptionPicker({ options, custom, value, onChange, onSave,
   }
   return (
     <div>
+      <div className="flex items-center justify-between gap-2 mb-2 min-h-7">
+        <span className="text-xs text-ink-soft">{value.length ? `${value.length} marcada${value.length === 1 ? '' : 's'}` : 'Nenhuma marcada'}</span>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={!value.length} onClick={() => onChange([])}><X size={14} /> Desmarcar todas</button>
+      </div>
       <div className={`grid gap-2 ${wide ? '' : 'sm:grid-cols-2'}`}>
         {[...all, ...loose].map((o) => {
           const on = value.includes(o)

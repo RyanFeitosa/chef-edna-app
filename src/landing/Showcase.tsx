@@ -2,7 +2,7 @@
 // números grandes, campos de cor lisos, carrossel de destaques, diárias e o caminho do pedido
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
-import { ArrowRight, Check, Moon, Sun, ChevronLeft, ChevronRight, Hand, ListChecks, LogIn, Menu, MousePointerClick, PartyPopper, Search, Snowflake, UserRound, UtensilsCrossed, X, MessageCircle, Star, Sparkles } from 'lucide-react'
+import { ArrowRight, Check, Moon, Sun, ChevronLeft, ChevronRight, Hand, ListChecks, Menu, MousePointerClick, PartyPopper, Search, Snowflake, UtensilsCrossed, X, MessageCircle, Star, Sparkles } from 'lucide-react'
 import ICON_WHITE from '@/assets/brand/icone-branco.png'
 import { Logo } from '@/components/ui'
 import { frozenMenu, usePublicLibrary, usePublicReviews } from '@/lib/library'
@@ -102,8 +102,6 @@ export function Header() {
         </nav>
         <div className="flex items-center gap-1.5 justify-self-end col-start-3">
           <button className={`w-10 h-10 rounded-full grid place-items-center ${glass ? 'hover:bg-white/15' : 'hover:bg-cream-2'}`} onClick={() => setUi({ theme: nextTheme(ui.theme) })} aria-label={`Tema ${THEME_NAME[ui.theme]}: trocar para ${THEME_NAME[nextTheme(ui.theme)]}`} title={`Tema ${THEME_NAME[ui.theme]}`}>{ui.theme === 'vidro' ? <Sparkles size={18} /> : isDark() ? <Moon size={18} /> : <Sun size={18} />}</button>
-          <a href="#/login" className={`hidden sm:inline-flex items-center gap-2 pl-1.5 pr-3 h-10 rounded-full text-sm font-medium tracking-wide ${glass ? 'hover:bg-white/15' : 'hover:bg-cream-2'}`} aria-label="Entrar na área administrativa"><span className={`w-7 h-7 rounded-full grid place-items-center border ${glass ? 'border-white/60' : 'border-line'}`}><LogIn size={14} /></span>ENTRAR</a>
-          <a href="#/login" className={`sm:hidden w-10 h-10 rounded-full grid place-items-center ${glass ? 'hover:bg-white/15' : 'hover:bg-cream-2'}`} aria-label="Área administrativa"><UserRound size={18} /></a>
           <button className={`lg:hidden w-10 h-10 rounded-full grid place-items-center ${glass ? 'hover:bg-white/15' : 'hover:bg-cream-2'}`} onClick={() => setOpen(!open)} aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open}>{open ? <X size={20} /> : <Menu size={20} />}</button>
         </div>
       </div>
@@ -115,7 +113,6 @@ export function Header() {
           </nav>
           <div className="flex gap-2 mt-5">
             <button className="btn btn-primary flex-1" onClick={() => nav('servicos')}>Fazer pedido</button>
-            <a href="#/login" className="btn btn-ghost">Área administrativa</a>
           </div>
         </div>
       )}
@@ -330,18 +327,18 @@ export function Services() {
         <a href="#/pedido/eventos" target="_blank" rel="noopener" data-reveal aria-label="Eventos: montar o meu evento (abre em outra aba)" className="glow group md:row-span-2 relative rounded-[1.6rem] overflow-hidden bg-rail text-white min-h-[32rem] flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_30px_60px_-30px_rgba(35,26,29,.6)]">
           <img src={EVENT_IMGS[0]} alt="" aria-hidden loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
           <span className="absolute inset-0 bg-[linear-gradient(180deg,rgba(35,26,29,.15)_0%,rgba(35,26,29,.35)_45%,rgba(35,26,29,.92)_80%)]" aria-hidden />
-          <div className="relative flex-1 min-h-[18rem]" aria-hidden>
-            <div className="absolute left-[7%] top-[9%] text-ink w-[78%] rounded-2xl bg-[var(--surface)] shadow-lg p-4 transition-transform duration-500 group-hover:-translate-y-1.5">
-              <div className="rounded-full bg-cream-2 h-10 px-4 flex items-center gap-2 text-[.95rem]"><UtensilsCrossed size={15} className="text-wine" /> Casamento<span className="w-px h-4 bg-ink-soft/60 animate-pulse" /></div>
+          <div className="relative flex-1 min-h-[20rem] px-6 sm:px-8 pt-8 pb-2 flex flex-col gap-3 justify-center" aria-hidden>
+            <div className="w-[82%] max-w-[22rem] self-start rounded-2xl bg-[#fff] text-[#231a1d] shadow-lg p-4 transition-transform duration-500 group-hover:-translate-y-1">
+              <div className="rounded-full bg-[#f3ece4] h-10 px-4 flex items-center gap-2 text-[.95rem]"><UtensilsCrossed size={15} className="text-[#8a1a24]" /> Casamento<span className="w-px h-4 bg-[#231a1d]/50 animate-pulse" /></div>
               <ul className="mt-3 space-y-2.5 text-[.95rem]">
                 {demo.map((d, k) => (
-                  <li key={d} className="flex items-center gap-2.5"><span className="w-7 h-7 rounded-full bg-wine-50 text-wine grid place-items-center"><CatIcon cat={d} size={14} /></span><span className={k === 2 ? 'text-ink-soft/60' : ''}>{d}</span>{k < 2 && <Check size={15} className="ml-auto text-ok" />}</li>
+                  <li key={d} className="flex items-center gap-2.5"><span className="w-7 h-7 rounded-full bg-[#f7e4e6] text-[#8a1a24] grid place-items-center"><CatIcon cat={d} size={14} /></span><span className={k === 2 ? 'text-[#231a1d]/50' : ''}>{d}</span>{k < 2 && <Check size={15} className="ml-auto text-[#2f7a4f]" />}</li>
                 ))}
               </ul>
             </div>
-            <div className="absolute right-[6%] top-[52%] w-[52%] rounded-2xl bg-[var(--surface)] text-ink shadow-xl p-4 text-center transition-transform duration-500 group-hover:translate-y-1.5">
+            <div className="w-[56%] max-w-[13rem] self-end rounded-2xl bg-[#fff] text-[#231a1d] shadow-xl p-4 text-center transition-transform duration-500 group-hover:translate-y-1">
               <span className="mx-auto w-11 h-11 rounded-full border-2 border-[#25a35a] text-[#25a35a] grid place-items-center"><Check size={22} strokeWidth={2.5} /></span>
-              <b className="block mt-2 font-medium">Pedido pronto</b><span className="text-xs text-ink-soft">é só enviar no WhatsApp</span>
+              <b className="block mt-2 font-medium">Pedido pronto</b><span className="text-xs text-[#231a1d]/65">é só enviar no WhatsApp</span>
             </div>
           </div>
           <div className="relative p-6 sm:p-8">

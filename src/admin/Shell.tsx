@@ -61,6 +61,14 @@ export default function Shell({ page, onLogout }: { page: string; onLogout: () =
   const [tabs, setTabs] = useState<Tab[]>(() => [{ id: 't0', type: 'page', page }])
   const [activeId, setActiveId] = useState('t0')
   const [pick, setPick] = useState(false)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  /** Arrastar aba: a aba arrastada vai para o lugar da aba onde foi solta (como no Chrome) */
+  const moveTab = (from: string, to: string) => setTabs((ts) => {
+    const a = ts.findIndex((x) => x.id === from), b = ts.findIndex((x) => x.id === to)
+    if (a < 0 || b < 0 || a === b) return ts
+    const next = [...ts]; const [m] = next.splice(a, 1); next.splice(b, 0, m); return next
+  })
   const dirtyKeys = useDirtyKeys()
   const active = tabs.find((t) => t.id === activeId) ?? tabs[0]
   const cur = all.find((p) => p.id === (active.type === 'page' ? active.page : 'docs')) ?? PAGES[0]
@@ -158,9 +166,6 @@ export default function Shell({ page, onLogout }: { page: string; onLogout: () =
           <button onClick={() => go('painel')} aria-label="Chef Edna Francysca, início" className={`mb-8 ${wide ? 'px-2' : 'grid place-items-center'}`}>
             {wide ? <Logo dark /> : <span className="w-11 h-11 rounded-full bg-[var(--rail-hover)] grid place-items-center"><HatIcon size={26} /></span>}
           </button>
-          {wide
-            ? <button onClick={() => setSearch(true)} aria-label="Buscar ferramentas, clientes, pratos e documentos" className="mb-5 w-full h-11 rounded-full bg-[var(--rail-hover)] hover:brightness-110 text-[var(--rail-ink)] flex items-center gap-2.5 px-4 text-sm text-left transition-colors"><Search size={16} className="shrink-0" /><span className="flex-1 truncate">Buscar no app…</span><kbd className="text-[.65rem] rounded bg-[var(--rail-hover)] px-1.5 py-0.5">/</kbd></button>
-            : <button onClick={() => setSearch(true)} aria-label="Buscar" title="Buscar" className="mb-4 side-item rounded-xl flex flex-col items-center justify-center gap-1 py-2.5"><Search size={21} strokeWidth={1.7} />{labels && <span className="text-[.66rem] leading-none">Buscar</span>}</button>}
           {wide && <p className="nav-label mb-2.5">Menu principal</p>}
           <nav className="flex flex-col gap-1 shrink-0" aria-label="ERP">{PAGES.map(navBtn)}</nav>
           <div className="mt-auto pt-6 flex flex-col gap-1 shrink-0">
@@ -191,13 +196,20 @@ export default function Shell({ page, onLogout }: { page: string; onLogout: () =
             </div>
           </header>
           <main className="flex-1 px-4 sm:px-8 lg:px-10 pt-4 lg:pt-7 pb-28 lg:pb-12 max-w-[1400px] w-full min-w-0 mx-auto">
-            <div role="tablist" aria-label="Abas abertas" className="flex items-end gap-1 overflow-x-auto no-scrollbar -mx-1 px-1 mb-4 border-b border-line">
+            <div className="flex items-end gap-1 -mx-1 px-1 mb-4 border-b border-line">
+            <div role="tablist" aria-label="Abas abertas (arraste para mudar a ordem)" className="flex items-end gap-1 overflow-x-auto no-scrollbar min-w-0">
               {tabs.map((t) => {
                 const on = t.id === active.id
                 const dirty = t.type === 'doc' && dirtyKeys.has(`doc:${t.doc.id}`)
                 const Ic = t.type === 'page' ? all.find((p) => p.id === t.page)?.icon ?? LayoutDashboard : FileText
+                const over = dragId && overId === t.id && dragId !== t.id
                 return (
-                  <div key={t.id} role="presentation" className={`group shrink-0 max-w-[14rem] flex items-center rounded-t-xl border border-b-0 ${on ? 'bg-white border-line -mb-px font-medium text-wine' : 'bg-cream-2 border-transparent text-ink-soft hover:bg-white/70'}`}>
+                  <div key={t.id} role="presentation" draggable
+                    onDragStart={(e) => { setDragId(t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id) }}
+                    onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overId !== t.id) setOverId(t.id) }}
+                    onDrop={(e) => { e.preventDefault(); if (dragId) moveTab(dragId, t.id); setDragId(null); setOverId(null) }}
+                    onDragEnd={() => { setDragId(null); setOverId(null) }}
+                    className={`group shrink-0 max-w-[14rem] flex items-center rounded-t-xl border border-b-0 cursor-grab active:cursor-grabbing ${dragId === t.id ? 'opacity-40' : ''} ${over ? 'border-l-2 border-l-[var(--hl)]' : ''} ${on ? 'bg-white border-line -mb-px font-medium text-wine' : 'bg-cream-2 border-transparent text-ink-soft hover:bg-white/70'}`}>
                     <button role="tab" aria-selected={on} onClick={() => { setActiveId(t.id); if (t.type === 'page') window.location.hash = `#/admin/${t.page}` }} className="flex items-center gap-1.5 pl-3 pr-1 py-2 text-sm min-w-0" title={tabLabel(t)}>
                       <Ic size={15} className="shrink-0" /><span className="truncate">{tabLabel(t)}</span>{dirty && <span className="w-2 h-2 rounded-full bg-[var(--hl)] shrink-0" title="Não salvo" aria-label="Não salvo" />}
                     </button>
@@ -205,12 +217,16 @@ export default function Shell({ page, onLogout }: { page: string; onLogout: () =
                   </div>
                 )
               })}
+            </div>
               <div className="relative shrink-0 mb-1 ml-1">
                 <button onClick={() => setPick(!pick)} aria-label="Abrir nova aba" aria-expanded={pick} title="Nova aba (abrir outra ferramenta)" className="w-8 h-8 rounded-lg grid place-items-center hover:bg-wine-50 text-wine"><Plus size={17} /></button>
                 {pick && (
-                  <div className="absolute left-0 top-9 z-40 w-48 rounded-2xl border border-line bg-white shadow-lg p-1.5">
-                    {all.map((p) => <button key={p.id} onClick={() => openPageTab(p.id)} className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-left hover:bg-wine-50"><p.icon size={16} />{p.label}</button>)}
-                  </div>
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setPick(false)} aria-hidden />
+                    <div role="menu" className="absolute left-0 top-9 z-40 w-48 rounded-2xl border border-line bg-white shadow-lg p-1.5">
+                      {all.map((p) => <button key={p.id} role="menuitem" onClick={() => openPageTab(p.id)} className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-left hover:bg-wine-50"><p.icon size={16} />{p.label}</button>)}
+                    </div>
+                  </>
                 )}
               </div>
             </div>

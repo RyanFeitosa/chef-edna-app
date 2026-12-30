@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
-import { MessageCircle, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Camera, MessageCircle, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { photoMax } from '@/lib/photo'
+import { toast } from '@/lib/toast'
 import { Badge, Empty, Field, Input, Modal, PageHead, Section, Select, Stat, Textarea } from '@/components/ui'
 import { useDB, type Client, type DB } from '@/lib/store'
 import { docTotal } from '@/lib/docs'
 import { phoneOf, sameName, waTo } from '@/lib/phone'
-import { brl, fmtDate, TODAY, uid } from '@/lib/utils'
+import { brl, fileToPhoto, fmtDate, TODAY, uid } from '@/lib/utils'
 import { useAdminNav } from './nav'
 
 const ORIGINS = ['WhatsApp', 'Site', 'Instagram', 'Indicação', 'Cliente antigo', 'Outro']
@@ -76,7 +78,7 @@ export default function Clients() {
           {rows.map(({ c, h }) => (
             <li key={c.id} className="card p-4 relative hover:border-wine-200 transition-colors min-w-0">
               <div className="flex items-start gap-3">
-                <span className="w-11 h-11 shrink-0 rounded-full bg-wine-50 text-wine grid place-items-center font-display text-lg">{c.name.trim()[0]?.toUpperCase()}</span>
+                <Avatar c={c} />
                 <div className="min-w-0 flex-1">
                   <h3 className="font-medium leading-snug"><button className="text-left after:absolute after:inset-0" onClick={() => setEdit(c)}>{c.name}</button></h3>
                   <p className="text-sm text-ink-soft truncate">{c.phone || 'Sem telefone'}{c.origin ? ` · ${c.origin}` : ''}</p>
@@ -99,12 +101,20 @@ export default function Clients() {
   )
 }
 
+/** Bolinha do cliente: a foto, ou a inicial do nome quando não há foto */
+function Avatar({ c, size = 'w-11 h-11' }: { c: Pick<Client, 'name' | 'photo'>; size?: string }) {
+  return c.photo
+    ? <img src={c.photo} alt={`Foto de ${c.name}`} className={`${size} shrink-0 rounded-full object-cover border border-line`} />
+    : <span className={`${size} shrink-0 rounded-full bg-wine-50 text-wine grid place-items-center font-display text-lg`}>{c.name.trim()[0]?.toUpperCase()}</span>
+}
+
 function ClientForm({ client, isNew, onClose, onSave, onDelete }: { client: Client; isNew: boolean; onClose: () => void; onSave: (c: Client) => void; onDelete: (id: string) => void }) {
   const { db } = useDB()
   const { go } = useAdminNav()
   const [f, setF] = useState(client)
   const [err, setErr] = useState('')
   const [arm, setArm] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
   const up = (p: Partial<Client>) => setF((x) => ({ ...x, ...p }))
   const h = clientHistory(db, f.name)
   const submit = () => {
@@ -119,6 +129,18 @@ function ClientForm({ client, isNew, onClose, onSave, onDelete }: { client: Clie
       <div className="space-y-3">
         <Section title="Dados" sub={[f.phone, f.email].filter(Boolean).join(' · ')} alert={!!err}>
           <div className="grid sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2 flex items-center gap-4">
+              <button type="button" className="relative rounded-full group" onClick={() => file.current?.click()} aria-label={f.photo ? 'Trocar a foto do cliente' : 'Adicionar foto do cliente'} title={f.photo ? 'Trocar foto' : 'Adicionar foto'}>
+                <Avatar c={f} size="w-20 h-20" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full bg-wine text-white grid place-items-center border-2 border-[var(--surface)] group-hover:brightness-110"><Camera size={15} /></span>
+              </button>
+              <div className="text-sm">
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => file.current?.click()}><Camera size={15} /> {f.photo ? 'Trocar foto' : 'Adicionar foto'}</button>
+                {f.photo && <button type="button" className="btn btn-ghost btn-sm ml-1" onClick={() => up({ photo: undefined })}><Trash2 size={15} /> Remover</button>}
+                <p className="text-xs text-ink-soft mt-1.5">Opcional. A foto aparece na lista de clientes.</p>
+              </div>
+              <input ref={file} type="file" accept="image/*" className="hidden" onChange={async (e) => { const x = e.target.files?.[0]; if (x) { try { up({ photo: await fileToPhoto(x, photoMax(400)) }); toast('Foto adicionada') } catch { toast('Não consegui abrir essa foto.', 'erro') } }; e.target.value = '' }} />
+            </div>
             <Field label="Nome *" error={err} className="sm:col-span-2"><Input value={f.name} onChange={(e) => up({ name: e.target.value })} invalid={!!err} /></Field>
             <Field label="WhatsApp"><Input type="tel" inputMode="tel" value={f.phone} onChange={(e) => up({ phone: e.target.value })} placeholder="(11) 90000-0000" /></Field>
             <Field label="E-mail"><Input type="email" value={f.email} onChange={(e) => up({ email: e.target.value })} /></Field>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useSort } from '@/lib/sort'
 import { ImagePlus, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CalendarCheck, CornerUpLeft, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { Badge, Empty, Field, Input, Modal, PageHead, Select, Tabs } from '@/components/ui'
 import { eventName, useDB, type Move, type Stock as StockItem } from '@/lib/store'
@@ -40,6 +41,8 @@ export default function Stock() {
 
   const items = db.stock.filter((s) => (s.name + s.cat).toLowerCase().includes(q.toLowerCase()))
   const low = db.stock.filter((s) => s.total - s.inUse < s.min)
+  const itemSort = useSort(items, [(s) => s.name, (s) => s.total, (s) => s.inUse, (s) => s.total - s.inUse, (s) => s.min, (s) => (s.total - s.inUse < s.min ? 0 : 1), null])
+  const moveSort = useSort(db.moves, [(m) => m.date, (m) => db.stock.find((s) => s.id === m.itemId)?.name, (m) => KIND_LABEL[m.kind], (m) => m.qty, (m) => (m.eventId ? eventName(db, m.eventId) : ''), (m) => m.note, null])
 
   const apply = (item: StockItem, kind: Kind, qty: number, eventId: string | undefined, note: string) => {
     const delta = { entrada: { total: qty, inUse: 0 }, baixa: { total: -qty, inUse: 0 }, reserva: { total: 0, inUse: qty }, devolução: { total: 0, inUse: -qty } }[kind]
@@ -69,9 +72,9 @@ export default function Stock() {
         <>
           <div className="card overflow-x-auto hidden md:block">
             <table className="rtable w-full md:min-w-[820px]">
-              <thead><tr><th className="th">Item</th><th className="th text-right">Total</th><th className="th text-right">Em uso</th><th className="th text-right">Disponível</th><th className="th text-right">Mínimo</th><th className="th">Situação</th><th className="th">Ações</th></tr></thead>
+              <thead><tr>{itemSort.th(0, 'Item')}{itemSort.th(1, 'Total', 'th text-right')}{itemSort.th(2, 'Em uso', 'th text-right')}{itemSort.th(3, 'Disponível', 'th text-right')}{itemSort.th(4, 'Mínimo', 'th text-right')}{itemSort.th(5, 'Situação')}<th className="th">Ações</th></tr></thead>
               <tbody>
-                {items.map((s) => {
+                {itemSort.sorted.map((s) => {
                   const av = s.total - s.inUse
                   return (
                     <tr key={s.id}>
@@ -107,8 +110,8 @@ export default function Stock() {
         <div className="card overflow-x-auto">
           {db.moves.length === 0 ? <Empty title="Sem movimentações" /> : (
             <table className="rtable w-full md:min-w-[640px]">
-              <thead><tr><th className="th">Data</th><th className="th">Item</th><th className="th">Tipo</th><th className="th text-right">Qtd.</th><th className="th">Evento</th><th className="th">Observação</th><th className="th">Ações</th></tr></thead>
-              <tbody>{db.moves.map((m) => <tr key={m.id}><td className="td whitespace-nowrap">{fmtDate(m.date)}</td><td className="td">{db.stock.find((s) => s.id === m.itemId)?.name}</td><td className="td"><Badge tone={KIND_TONE[m.kind]}>{KIND_LABEL[m.kind]}</Badge></td><td className="td text-right tabular-nums">{m.qty}</td><td className="td">{m.eventId ? eventName(db, m.eventId) : '—'}</td><td className="td text-ink-soft">{m.note}</td>
+              <thead><tr>{moveSort.th(0, 'Data')}{moveSort.th(1, 'Item')}{moveSort.th(2, 'Tipo')}{moveSort.th(3, 'Qtd.', 'th text-right')}{moveSort.th(4, 'Evento')}{moveSort.th(5, 'Observação')}<th className="th">Ações</th></tr></thead>
+              <tbody>{moveSort.sorted.map((m) => <tr key={m.id}><td className="td whitespace-nowrap">{fmtDate(m.date)}</td><td className="td">{db.stock.find((s) => s.id === m.itemId)?.name}</td><td className="td"><Badge tone={KIND_TONE[m.kind]}>{KIND_LABEL[m.kind]}</Badge></td><td className="td text-right tabular-nums">{m.qty}</td><td className="td">{m.eventId ? eventName(db, m.eventId) : '—'}</td><td className="td text-ink-soft">{m.note}</td>
                 <td className="td"><span className="inline-flex gap-1">
                   <button className="btn btn-ghost btn-icon" aria-label="Editar movimentação" onClick={() => setEditMove(m)}><Pencil size={15} /></button>
                   {armMove === m.id

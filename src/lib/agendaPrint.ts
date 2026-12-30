@@ -1,16 +1,21 @@
 // Agenda impressa para a cozinha: eventos do período, cardápio de cada um e pedidos de congelados em aberto
 import type { DB } from './store'
+import { agendaEntries } from './agendaData'
 import { eventGrid, FONTS_URL, menuGroups, renderSimple } from './paged'
 import { esc, fmtDate, fmtWeekday, monthLabel } from './utils'
 
 export interface AgendaOpts { from: string; to: string; label: string; menus: boolean; frozen: boolean }
 
 export function renderAgenda(db: DB, o: AgendaOpts) {
-  const evs = db.events.filter((e) => e.status !== 'cancelado' && e.date >= o.from && e.date <= o.to).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+  // Mesma fonte da tela da Agenda: eventos + propostas de evento ainda sem evento criado (v23: antes só saíam os eventos)
+  const entries = agendaEntries(db).filter((x) => x.e.status !== 'cancelado' && x.e.date >= o.from && x.e.date <= o.to).sort((a, b) => (a.e.date + a.e.time).localeCompare(b.e.date + b.e.time))
+  const evs = entries.map((x) => x.e)
+  const docOf = (id: string) => entries.find((x) => x.e.id === id)?.docId
   const blocks: string[] = [`<h1 class="ctitle" style="text-align:left;margin-bottom:2mm">${esc(o.label)}</h1>`, `<p class="para" style="color:var(--muted)">${evs.length} evento(s) de ${fmtDate(o.from)} a ${fmtDate(o.to)}.</p>`]
   if (!evs.length) blocks.push('<p class="blank">Nenhum evento no período.</p>')
   for (const e of evs) {
-    const quote = db.docs.find((d) => d.kind === 'orcamento' && d.eventId === e.id) ?? db.docs.find((d) => d.kind === 'cardapio' && d.eventId === e.id)
+    const did = docOf(e.id)
+    const quote = (did ? db.docs.find((d) => d.id === did) : undefined) ?? db.docs.find((d) => d.kind === 'orcamento' && d.eventId === e.id) ?? db.docs.find((d) => d.kind === 'cardapio' && d.eventId === e.id)
     blocks.push(`<h2 class="h2 keep">${fmtDate(e.date)} · ${esc(fmtWeekday(e.date))} · ${esc(e.time.replace(':', 'h'))} — ${esc(e.type)}</h2>`)
     blocks.push(eventGrid([['Cliente', e.client], ['Convidados', `${e.guests} pessoas`], ['Local', e.place || '—', true], ['Equipe', e.team || '—'], ['Situação', e.status], ...(quote?.equip ? [['Equipamentos', quote.equip.split('\n').join(', '), true] as [string, string, boolean]] : [])]))
     if (o.menus) {
