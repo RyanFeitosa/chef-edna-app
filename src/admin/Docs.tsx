@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, ChefHat, Copy, Download, FilePlus2, FileEdit, FileSignature, FileText, Megaphone, Minus, Plus, Receipt, RotateCcw, Save, Search, Printer, Trash2, UtensilsCrossed, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, ChefHat, Copy, FileDown, HandCoins, Download, FilePlus2, FileEdit, FileSignature, FileText, Megaphone, Minus, Plus, Receipt, RotateCcw, Save, Search, Printer, Trash2, UtensilsCrossed, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { phoneOf } from '@/lib/phone'
 import { Badge, ColorPick, Empty, Field, Input, Modal, PageHead, Section, Seg, Select, Tabs, Textarea } from '@/components/ui'
 import OrdersPanel from '@/components/OrdersPanel'
@@ -18,6 +18,9 @@ import { useWebEditor } from '@/components/WebEditor'
 import { photoMax } from '@/lib/photo'
 import { addDays, brl, extenso, fileToPhoto, fmtDate, fmtDateWd, fmtWeekday, printHtml, TODAY, uid } from '@/lib/utils'
 import { savePdf } from '@/lib/pdf'
+import PayForm from '@/components/PayForm'
+import { invoiceOpen, invoiceOut, isReceived, rowForDoc, type PayRow } from '@/lib/receive'
+import { openPdf } from '@/lib/pdfStore'
 import { toast } from '@/lib/toast'
 import { useAdminNav } from './nav'
 
@@ -105,6 +108,13 @@ export function blankKitchenEvent(db: DB, evId?: string): Doc {
   return d
 }
 
+/** Fatura criada a partir de uma proposta fechada (usa o evento dela, se houver) */
+export function invoiceFromProposal(db: DB, q: Doc): Doc {
+  const r = blank('recibo', q.eventId, db)
+  if (!q.eventId) Object.assign(r, { client: q.client, title: `Fatura — ${q.client}`, service: 'evento', eventType: q.eventType, date: q.date, place: q.place, guests: q.guests, lines: mainLine(q).length ? [...mainLine(q), ...q.lines] : [{ desc: q.title, qty: 1, unit: docTotal(q) }] })
+  return { ...r, phone: q.phone }
+}
+
 /** Cópia de um documento para não começar do zero */
 export function duplicateDoc(d: Doc, db: DB): Doc {
   return { ...structuredClone(d), id: uid('d'), title: `${d.title} (cópia)`, updated: TODAY, ...(d.kind === 'recibo' ? { docNo: nextDocNo(db) } : {}), ...(d.kind === 'orcamento' ? { status: 'aberta' as const } : {}) }
@@ -126,7 +136,7 @@ export function DocTab({ initial, onClose }: { initial: Doc; onClose: () => void
 
 export default function Docs() {
   const { db, set } = useDB()
-  const { intent, clear, openDoc } = useAdminNav()
+  const { intent, clear, openDoc, go } = useAdminNav()
   const [tab, setTab] = useState<'todos' | 'congelados' | DocKind>('todos')
   const setEditing = (d: Doc) => openDoc(d)
   const [creating, setCreating] = useState(false)
@@ -146,7 +156,18 @@ export default function Docs() {
     }
   }, [intent, db.docs, clear])
 
-  const list = db.docs.filter((d) => tab === 'todos' || (tab === 'congelados' ? d.service === 'congelados' : d.kind === tab))
+  const [payRow, setPayRow] = useState<{ row: PayRow; docId?: string; suggest?: number } | null>(null)
+  // v29: documentos concluídos saem do Comercial e ficam só em Arquivos
+  const list = db.docs.filter((d) => !d.done && (tab === 'todos' || (tab === 'congelados' ? d.service === 'congelados' : d.kind === tab)))
+  const doneCount = db.docs.filter((d) => d.done).length
+  const conclude = (d: Doc) => { set((s) => ({ ...s, docs: s.docs.map((x) => (x.id === d.id ? { ...x, done: true, doneAt: TODAY } : x)) })); toast('Documento concluído: agora ele fica só em Arquivos', 'info') }
+  const received = (d: Doc) => {
+    const row = rowForDoc(db, d)
+    if (!row) return toast('Para lançar o recebimento, informe a data do evento e o cliente na proposta.', 'info')
+    if (d.kind === 'recibo') return setPayRow({ row, docId: d.id, suggest: invoiceOut(d) })
+    setPayRow({ row, suggest: row.p.paid > 0 ? row.bal : docTotal(d) / 2 })
+  }
+  const invoiceFor = (q: Doc) => { const c = invoiceFromProposal(db, q); set((s) => ({ ...s, docs: [c, ...s.docs] })); setEditing(c) }
 
   const create = (c: Doc) => {
     set((s) => ({ ...s, docs: [c, ...s.docs] }))
@@ -190,11 +211,22 @@ export default function Docs() {
                   <span className="text-ink-soft">Editado em {fmtDate(d.updated)}</span>
                   <b className="text-wine">{d.kind === 'orcamento' ? brl(docTotal(d)) : d.kind === 'recibo' ? brl(invoiceTotals(d).due) : d.kind === 'contrato' ? brl((d.pricePP ?? 0) * d.guests) : ''}</b>
                 </div>
+                <div className="relative z-10 flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-line">
+                  {d.kind === 'orcamento' && !d.promo && d.status === 'fechada' && !d.legacy && <>
+                    <button className="btn btn-outline btn-sm" onClick={() => invoiceFor(d)}><Receipt size={14} /> Fazer fatura</button>
+                    <button className="btn btn-outline btn-sm" onClick={() => received(d)}><HandCoins size={14} /> Já recebi</button>
+                  </>}
+                  {d.kind === 'recibo' && (isReceived(d) ? <Badge tone="ok"><Check size={11} /> Recebida</Badge> : invoiceOpen(d) && <button className="btn btn-outline btn-sm" onClick={() => received(d)}><HandCoins size={14} /> Já recebi</button>)}
+                  {d.pdf && <button className="btn btn-ghost btn-sm" onClick={async () => { if (!(await openPdf(d.id))) toast('Esse PDF não está neste aparelho.', 'info') }}><FileDown size={14} /> Ver PDF</button>}
+                  <button className="btn btn-ghost btn-sm ml-auto" onClick={() => conclude(d)} title="Concluir: sai do Comercial e fica só em Arquivos"><CheckCheck size={14} /> Concluído</button>
+                </div>
               </div>
             )
           })}
         </div>
       )}
+      {doneCount > 0 && <p className="text-sm text-ink-soft mt-4">{doneCount} {doneCount === 1 ? 'documento concluído está guardado' : 'documentos concluídos estão guardados'} em <button className="underline" onClick={() => go('arquivos')}>Arquivos</button>.</p>}
+      {payRow && <PayForm row={payRow.row} docId={payRow.docId} suggest={payRow.suggest} onClose={() => setPayRow(null)} />}
       {creating && <NewDoc onClose={() => setCreating(false)} onCreate={(d) => { setCreating(false); setEditing(d) }} />}
     </>
   )

@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
-import { BellRing, Boxes, CalendarCheck, CalendarClock, Check, ChefHat, Cake, FilePlus2, FileSignature, HandCoins, MessageCircle, MessageCirclePlus, Receipt, ShoppingBag, ThumbsDown, ThumbsUp, Wallet, ClipboardList, LayoutGrid, List, Star, Undo2 } from 'lucide-react'
+import { BellRing, Boxes, CalendarCheck, CalendarClock, Check, ChefHat, Cake, FilePlus2, FileSignature, HandCoins, MessageCircle, MessageCirclePlus, Receipt, ShoppingBag, ThumbsDown, ThumbsUp, Wallet, ClipboardList, LayoutGrid, List, Star, Undo2, X } from 'lucide-react'
 import { Badge, Empty, PageHead } from '@/components/ui'
 import WhatsOrder from '@/components/WhatsOrder'
 import { docFromOrder, printKitchen } from '@/components/OrdersPanel'
 import { computeAlerts, whenOf, type Alert, type AlertKind, type When } from '@/lib/alerts'
 import { waTo } from '@/lib/phone'
 import { useDB, type Doc } from '@/lib/store'
-import { docTotal } from '@/lib/docs'
-import { mainLine } from '@/lib/templates'
 import { monthLabel, TODAY, uid } from '@/lib/utils'
-import { blank } from './Docs'
+import { blank, invoiceFromProposal } from './Docs'
 import { useAdminNav } from './nav'
 
 const ICON: Record<AlertKind, ComponentType<{ size?: number }>> = {
@@ -21,6 +19,7 @@ const LABEL: Record<AlertKind, string> = {
   evento: 'Eventos', congelado: 'Congelados', aniversario: 'Aniversários', confirmar: 'Confirmar evento', avaliacao: 'Avaliações a aprovar',
 }
 /** Ordem das tarefas na tela (v14): avisos separados por tipo de tarefa */
+const DONE_KEEP_MS = 3 * 60 * 60 * 1000
 const KIND_ORDER: AlertKind[] = ['orcamento', 'recibo', 'congelado', 'proposta', 'cobranca', 'confirmar', 'evento', 'conta', 'estoque', 'avaliacao', 'aniversario']
 const GROUPS: { id: When; title: string; tone: string }[] = [
   { id: 'atrasado', title: 'Atrasados', tone: 'text-[var(--danger)]' },
@@ -36,20 +35,24 @@ export default function Alerts() {
   useEffect(() => { if (intent.whats) clear() }, [intent, clear])
   const [view, setViewState] = useState<'cartoes' | 'lista'>(() => (typeof localStorage !== 'undefined' && localStorage.getItem('chef-avisos-view') === 'lista' ? 'lista' : 'cartoes'))
   const setView = (v: 'cartoes' | 'lista') => { setViewState(v); try { localStorage.setItem('chef-avisos-view', v) } catch { /* sem armazenamento */ } }
-  const all = useMemo(() => computeAlerts(db, true), [db])
+  // v29: avisos feitos ficam 3 horas na tela e saem sozinhos; dá para tirar antes com "Remover"
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])
+  const all = useMemo(() => computeAlerts(db, true).filter((a) => !a.done || (db.dismissedAt?.[a.id] ?? 0) > now - DONE_KEEP_MS), [db, now])
   const list = all.filter((a) => filter === 'todos' || a.kind === filter)
   const kinds = [...new Set(all.map((a) => a.kind))]
 
-  const done = (a: Alert) => set((d) => ({ ...d, dismissed: [...(d.dismissed ?? []).filter((x) => x !== a.id).slice(-300), a.id] }))
-  const undone = (a: Alert) => set((d) => ({ ...d, dismissed: (d.dismissed ?? []).filter((x) => x !== a.id) }))
+  const done = (a: Alert) => set((d) => ({ ...d, dismissed: [...(d.dismissed ?? []).filter((x) => x !== a.id).slice(-300), a.id], dismissedAt: { ...(d.dismissedAt ?? {}), [a.id]: Date.now() } }))
+  const undone = (a: Alert) => set((d) => { const at = { ...(d.dismissedAt ?? {}) }; delete at[a.id]; return { ...d, dismissed: (d.dismissed ?? []).filter((x) => x !== a.id), dismissedAt: at } })
+  /** tira o aviso feito da tela (ele continua marcado como feito e não volta) */
+  const remove = (a: Alert) => set((d) => ({ ...d, dismissedAt: { ...(d.dismissedAt ?? {}), [a.id]: 0 } }), true)
+  const removeDone = () => set((d) => ({ ...d, dismissedAt: { ...(d.dismissedAt ?? {}), ...Object.fromEntries(all.filter((a) => a.done).map((a) => [a.id, 0])) } }), true)
   const openDoc = (doc: Doc) => { set((d) => ({ ...d, docs: [doc, ...d.docs] })); go('docs', { docId: doc.id }) }
   const setStatus = (id: string, status: Doc['status']) => set((d) => ({ ...d, docs: d.docs.map((x) => (x.id === id ? { ...x, status } : x)) }))
 
   const receiptFromProposal = (id: string) => {
     const q = db.docs.find((x) => x.id === id)!
-    const r = blank('recibo', q.eventId, db)
-    if (!q.eventId) Object.assign(r, { client: q.client, title: `Fatura — ${q.client}`, service: 'evento', eventType: q.eventType, date: q.date, place: q.place, guests: q.guests, lines: mainLine(q).length ? [...mainLine(q), ...q.lines] : [{ desc: q.title, qty: 1, unit: docTotal(q) }] })
-    openDoc({ ...r, phone: q.phone })
+    openDoc(invoiceFromProposal(db, q))
   }
   const payBill = (ref: string) => {
     const [billId, key] = ref.split('|')
@@ -137,7 +140,7 @@ export default function Alerts() {
                           <div className="grid grid-cols-2 sm:grid-cols-[repeat(3,9.5rem)] gap-1.5 ml-auto">
                             {actions(a)}
                             {a.done
-                              ? <button className="btn btn-sm btn-ghost w-full justify-center whitespace-nowrap" onClick={() => undone(a)}><Undo2 size={15} /> Desfazer</button>
+                              ? <><button className="btn btn-sm btn-ghost w-full justify-center whitespace-nowrap" onClick={() => undone(a)}><Undo2 size={15} /> Desfazer</button><button className="btn btn-sm btn-ghost w-full justify-center whitespace-nowrap" onClick={() => remove(a)}><X size={15} /> Remover</button></>
                               : <button className="btn btn-sm btn-ghost w-full justify-center whitespace-nowrap" onClick={() => done(a)} aria-label={`Marcar como feito: ${a.title}`}><Check size={15} /> Feito</button>}
                           </div>
                         </li>
@@ -157,7 +160,7 @@ export default function Alerts() {
                             <div className="grid grid-cols-2 gap-2 mt-3 [&>*:last-child:nth-child(odd)]:col-span-2">
                               {actions(a)}
                               {a.done
-                                ? <button className="btn btn-sm btn-ghost w-full justify-center whitespace-nowrap" onClick={() => undone(a)}><Undo2 size={15} /> Desfazer</button>
+                                ? <><button className="btn btn-sm btn-ghost w-full justify-center whitespace-nowrap" onClick={() => undone(a)}><Undo2 size={15} /> Desfazer</button><button className="btn btn-sm btn-ghost w-full justify-center whitespace-nowrap" onClick={() => remove(a)}><X size={15} /> Remover</button></>
                                 : <button className="btn btn-sm btn-ghost w-full justify-center whitespace-nowrap" onClick={() => done(a)} aria-label={`Marcar como feito: ${a.title}`}><Check size={15} /> Feito</button>}
                             </div>
                           </div>
@@ -172,7 +175,7 @@ export default function Alerts() {
           })}
         </div>
       )}
-      {all.some((a) => a.done) && <p className="text-xs text-ink-soft mt-8">Os avisos feitos continuam aqui, marcados em verde, até o prazo deles passar. Use “Desfazer” para voltar um aviso a fazer. <button className="underline" onClick={() => set((d) => ({ ...d, dismissed: [] }))}>Desfazer todos</button></p>}
+      {all.some((a) => a.done) && <p className="text-xs text-ink-soft mt-8">Os avisos feitos ficam aqui, em verde, por 3 horas e depois saem sozinhos. Use “Remover” para tirar na hora ou “Desfazer” para voltar um aviso a fazer. <button className="underline" onClick={removeDone}>Remover todos os feitos</button> · <button className="underline" onClick={() => set((d) => ({ ...d, dismissed: [], dismissedAt: {} }))}>Desfazer todos</button></p>}
     </>
   )
 }
