@@ -389,7 +389,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   ref.current = db
   const set = (fn: (d: DB) => DB, quiet = false) => {
     const prev = ref.current
-    const next = approveOnPayment(prev, fn(prev))
+    const next = closeOnInvoice(prev, approveOnPayment(prev, fn(prev)))
     ref.current = next
     setDb(next)
     if (!quiet) announce(prev, next)
@@ -426,6 +426,36 @@ function approveOnPayment(a: DB, b: DB): DB {
   const docs = b.docs.map((d) => { if (ids.has(d.id) && d.status !== 'fechada') { changed = true; return { ...d, status: 'fechada' as const } } return d })
   if (changed) toast('Proposta aprovada: o cliente pagou a entrada', 'info')
   return changed ? { ...b, docs } : b
+}
+
+/** Regra (v27): fatura de evento criada = evento fechado e será realizado.
+ *  A proposta do evento passa a "fechada" e o evento pendente passa a "confirmado". Pratos congelados e faturas simples ficam de fora. */
+function closeOnInvoice(a: DB, b: DB): DB {
+  if (a.docs === b.docs) return b
+  const had = new Set(a.docs.map((d) => d.id))
+  const fresh = b.docs.filter((d) => d.kind === 'recibo' && d.service !== 'congelados' && d.service !== 'simples' && (!had.has(d.id) || ((o) => o?.eventId !== d.eventId || o?.client !== d.client)(a.docs.find((x) => x.id === d.id))))
+  if (!fresh.length) return b
+  const norm = (t: string) => t.trim().toLowerCase()
+  const evIds = new Set<string>()
+  const propIds = new Set<string>()
+  const proposals = b.docs.filter((d) => d.kind === 'orcamento' && !d.promo)
+  for (const inv of fresh) {
+    const byName = b.events.filter((e) => inv.client && norm(e.client) === norm(inv.client))
+    const sameDay = byName.filter((e) => inv.date && e.date === inv.date)
+    const ev = (inv.eventId && b.events.find((e) => e.id === inv.eventId)) || (sameDay.length === 1 ? sameDay[0] : byName.length === 1 ? byName[0] : undefined)
+    if (ev) evIds.add(ev.id)
+    const linked = proposals.filter((d) => (ev && d.eventId === ev.id) || (inv.eventId && d.eventId === inv.eventId))
+    const byClient = proposals.filter((d) => !d.eventId && inv.client && norm(d.client) === norm(inv.client))
+    const sameDate = byClient.filter((d) => d.date && d.date === inv.date)
+    const pick = linked.length ? linked : sameDate.length ? sameDate : byClient.length === 1 ? byClient : []
+    pick.forEach((d) => propIds.add(d.id))
+  }
+  let changed = false
+  const docs = propIds.size ? b.docs.map((d) => { if (propIds.has(d.id) && d.status !== 'fechada') { changed = true; return { ...d, status: 'fechada' as const } } return d }) : b.docs
+  const events = evIds.size ? b.events.map((e) => { if (evIds.has(e.id) && e.status === 'pendente') { changed = true; return { ...e, status: 'confirmado' as const } } return e }) : b.events
+  if (!changed) return b
+  toast('Fatura criada: o evento foi fechado e será realizado', 'info')
+  return { ...b, docs, events }
 }
 
 /** Aviso automático depois de salvar, criar ou excluir: compara as listas antes e depois */
