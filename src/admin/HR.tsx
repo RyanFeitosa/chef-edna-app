@@ -4,7 +4,7 @@ import { toast } from '@/lib/toast'
 import StaffLists from './StaffLists'
 import { drawPayslip, type Slip } from '@/lib/payslip'
 import { Banknote, HandCoins, Undo2, Download, FileImage, LayoutGrid, List, Lock, Share2, Pencil, Phone, Plus, Trash2, UserPlus, Utensils } from 'lucide-react'
-import { Badge, Empty, Field, Input, Modal, PageHead, Select, Tabs } from '@/components/ui'
+import { Badge, Empty, Field, Input, Modal, PageHead, Select, Tabs, Textarea } from '@/components/ui'
 import { STAFF_OPTIONS } from '@/lib/templates'
 import { advanceBalance, isLegacyClosure, isPunchPaid, lunchHours, monthLocked, payFor, useDB, type Closure, type Punch, type Staff } from '@/lib/store'
 import { useAdminNav } from './nav'
@@ -66,7 +66,7 @@ export default function HR() {
   const slipForClosure = (c: Closure): Slip | null => {
     const s = db.staff.find((x) => x.id === c.staffId)
     if (!s) return null
-    const base = { name: s.name, role: s.role, ref: monthLabel(c.month), paidOn: fmtDate(c.date ?? TODAY), method: c.method ?? 'PIX' }
+    const base = { name: s.name, role: s.role, ref: monthLabel(c.month), paidOn: fmtDate(c.date ?? TODAY), method: c.method ?? 'PIX', closureId: c.id, note: c.kind === 'adiantamento' ? undefined : c.note }
     if (c.kind === 'adiantamento') return { ...base, total: c.amount, rows: [{ date: fmtDate(c.date ?? TODAY).slice(0, 5), desc: 'Adiantamento', detail: c.note || 'Será descontado de um próximo pagamento', value: c.amount }] }
     const ps = db.punches.filter((p) => p.staffId === s.id && (c.punchIds ? c.punchIds.includes(p.id) : monthKey(p.date) === c.month)).sort((a, b) => a.date.localeCompare(b.date))
     const rows = ps.map((p) => punchRow(s, p))
@@ -387,10 +387,15 @@ function PunchForm({ onClose, onSave }: { onClose: () => void; onSave: (ps: Punc
   )
 }
 
-function SlipModal({ slip, onClose }: { slip: Slip; onClose: () => void }) {
-  const { db } = useDB()
+function SlipModal({ slip: initial, onClose }: { slip: Slip; onClose: () => void }) {
+  const { db, set } = useDB()
   const [url, setUrl] = useState('')
-  useEffect(() => { drawPayslip(slip, db.settings).then(setUrl) }, [slip, db.settings])
+  // v31: o demonstrativo pode ser editado antes de baixar (observação, forma de pagamento, descrições)
+  const [slip, setSlipDraft] = useState<Slip>(initial)
+  const ch = (p: Partial<Slip>) => setSlipDraft((x) => ({ ...x, ...p }))
+  const chRow = (i: number, p: Partial<Slip['rows'][number]>) => setSlipDraft((x) => ({ ...x, rows: x.rows.map((r, j) => (j === i ? { ...r, ...p } : r)) }))
+  const saveNote = () => { if (slip.closureId) set((d) => ({ ...d, closures: d.closures.map((c) => (c.id === slip.closureId ? { ...c, note: slip.note?.trim() || undefined } : c)) })) }
+  useEffect(() => { const t = setTimeout(() => { drawPayslip(slip, db.settings).then(setUrl) }, 250); return () => clearTimeout(t) }, [slip, db.settings])
   const name = `demonstrativo-${slip.name.split(' ')[0].toLowerCase()}-${slip.ref.toLowerCase().replace(/\s+/g, '-')}.png`
   const share = async () => {
     const blob = await (await fetch(url)).blob()
@@ -404,7 +409,15 @@ function SlipModal({ slip, onClose }: { slip: Slip; onClose: () => void }) {
       {canShare && <button className="btn btn-outline" disabled={!url} onClick={share}><Share2 size={16} /> Compartilhar</button>}
       <button className="btn btn-primary" disabled={!url} onClick={async () => saveFile(name, await (await fetch(url)).blob())}><Download size={16} /> Baixar PNG</button>
     </>}>
-      <p className="text-sm text-ink-soft mb-3">Pagamento lançado no Financeiro. Baixe a imagem e envie para {slip.name.split(' ')[0]} pelo WhatsApp.</p>
+      <p className="text-sm text-ink-soft mb-3">Pagamento lançado no Financeiro. Confira ou ajuste o texto abaixo, baixe a imagem e envie para {slip.name.split(' ')[0]} pelo WhatsApp.</p>
+      <div className="grid sm:grid-cols-2 gap-3 mb-4">
+        <Field label="Observação (aparece no demonstrativo)" className="sm:col-span-2"><Textarea rows={3} value={slip.note ?? ''} onChange={(e) => ch({ note: e.target.value })} onBlur={saveNote} placeholder="Ex.: Obrigada pelo trabalho no evento! Pagamento referente aos dias 10 e 11." /></Field>
+        <Field label="Forma de pagamento"><Input value={slip.method} onChange={(e) => ch({ method: e.target.value })} /></Field>
+        <Field label="Pago em"><Input value={slip.paidOn} onChange={(e) => ch({ paidOn: e.target.value })} /></Field>
+        <Field label="Cargo"><Input value={slip.role} onChange={(e) => ch({ role: e.target.value })} /></Field>
+        <Field label="Referência"><Input value={slip.ref} onChange={(e) => ch({ ref: e.target.value })} /></Field>
+        {slip.rows.map((r, i) => <div key={i} className="sm:col-span-2 grid grid-cols-2 gap-3 rounded-xl border border-line p-3"><Field label={`Linha ${i + 1}: descrição`}><Input value={r.desc} onChange={(e) => chRow(i, { desc: e.target.value })} /></Field><Field label="Detalhe"><Input value={r.detail} onChange={(e) => chRow(i, { detail: e.target.value })} /></Field></div>)}
+      </div>
       {url ? <img src={url} alt={`Demonstrativo de ${slip.name}`} className="w-full rounded-xl border border-line" /> : <div className="h-64 grid place-items-center text-ink-soft">Gerando imagem…</div>}
     </Modal>
   )

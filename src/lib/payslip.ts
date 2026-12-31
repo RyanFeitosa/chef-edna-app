@@ -6,7 +6,7 @@ import type { Settings } from './store'
 import { brl, extenso } from './utils'
 
 export interface SlipRow { date: string; desc: string; detail: string; value: number }
-export interface Slip { name: string; role: string; ref: string; paidOn: string; method: string; rows: SlipRow[]; total: number }
+export interface Slip { name: string; role: string; ref: string; paidOn: string; method: string; rows: SlipRow[]; total: number; note?: string; closureId?: string }
 
 const W = 1080
 const PAD = 64
@@ -27,10 +27,29 @@ function fit(ctx: CanvasRenderingContext2D, text: string, max: number) {
   return `${t}…`
 }
 
+/** Quebra o texto em linhas que cabem na largura (respeita as quebras de linha digitadas) */
+function wrap(ctx: CanvasRenderingContext2D, text: string, max: number) {
+  const out: string[] = []
+  for (const para of text.split('\n')) {
+    let cur = ''
+    for (const w of para.split(/\s+/).filter(Boolean)) {
+      const t = cur ? `\${cur} \${w}` : w
+      if (cur && ctx.measureText(t).width > max) { out.push(cur); cur = w } else cur = t
+    }
+    out.push(cur)
+  }
+  return out.length ? out : ['']
+}
+
 export async function drawPayslip(s: Slip, S: Settings): Promise<string> {
   await Promise.all([`600 40px Fraunces`, `400 20px Jost`, `600 20px Jost`, `italic 400 20px Fraunces`].map((f) => document.fonts?.load(f).catch(() => null)))
   const ROW = 78
-  const H = 200 + 210 + 60 + Math.max(1, s.rows.length) * ROW + 230 + 90 + 70
+  const NOTE_LH = 30
+  const m = document.createElement('canvas').getContext('2d')!
+  m.font = `400 21px ${SANS}`
+  const noteLines = s.note?.trim() ? wrap(m, s.note.trim(), W - PAD * 2 - 48) : []
+  const noteH = noteLines.length ? noteLines.length * NOTE_LH + 96 : 0
+  const H = 200 + 210 + 60 + Math.max(1, s.rows.length) * ROW + 230 + 90 + 70 + noteH
   const c = document.createElement('canvas')
   c.width = W * 2
   c.height = H * 2
@@ -145,6 +164,20 @@ export async function drawPayslip(s: Slip, S: Settings): Promise<string> {
   ctx.fillText(fit(ctx, `(${extenso(s.total)})`, W - PAD * 2), W - PAD, y + 146)
   y += 190
   ctx.textAlign = 'left'
+  if (noteLines.length) {
+    ctx.fillStyle = '#FBF3F4'
+    ctx.beginPath()
+    ctx.roundRect(PAD, y - 30, W - PAD * 2, noteLines.length * NOTE_LH + 72, 14)
+    ctx.fill()
+    ctx.fillStyle = '#8A1A24'
+    ctx.font = `600 15px ${SANS}`
+    ctx.fillText('OBSERVAÇÃO', PAD + 24, y + 2)
+    ctx.fillStyle = '#231A1D'
+    ctx.font = `400 21px ${SANS}`
+    noteLines.forEach((l, i) => ctx.fillText(l, PAD + 24, y + 38 + i * NOTE_LH))
+    y += noteLines.length * NOTE_LH + 96
+    ctx.fillStyle = '#6E5F64'
+  }
   ctx.font = `400 19px ${SANS}`
   ctx.fillText(`Dúvidas sobre este pagamento? Fale com a Chef pelo WhatsApp ${S.phone}.`, PAD, y)
 
