@@ -72,19 +72,35 @@ export default function Finance() {
   }, [db.cash])
 
   // Ordenação por clique nos cabeçalhos (v23)
-  const payRows = db.payments.flatMap((p) => { const e = db.events.find((x) => x.id === p.eventId); return e ? [{ p, e, bal: p.total - p.paid }] : [] })
+  // v28: entram também propostas fechadas que ainda não viraram evento e eventos sem linha de pagamento; ao receber, o app cria o que faltar
+  const payRows = agendaEntries(db).flatMap((en) => {
+    if (en.docId) return en.phase === 'fechado' ? [{ p: { id: `v-${en.key}`, eventId: en.key, total: en.total, paid: 0 }, e: en.e, bal: en.total }] : []
+    const real = db.payments.find((p) => p.eventId === en.e.id)
+    if (real) return [{ p: real, e: en.e, bal: real.total - real.paid }]
+    if (en.phase === 'aguardando') return []
+    return [{ p: { id: `v-${en.key}`, eventId: en.e.id, total: en.e.value, paid: 0 }, e: en.e, bal: en.e.value }]
+  })
   const payStatus = (x: { p: { total: number; paid: number }; e: { status: string }; bal: number }): [string, string] => (x.e.status === 'cancelado' ? ['bad', 'Cancelado'] : x.p.total === 0 ? ['neutral', 'Sem valor'] : x.bal <= 0 ? ['ok', 'Quitado'] : x.p.paid > 0 ? ['warn', 'Parcial'] : ['bad', 'Pendente'])
   const paySort = useSort(payRows, [(x) => x.e.client, (x) => x.e.date, (x) => x.p.total, (x) => x.p.paid, (x) => Math.max(0, x.bal), (x) => payStatus(x)[1], null])
   const cashSort = useSort(filtered, [(c) => c.date, (c) => c.desc, (c) => c.category, (c) => c.method, (c) => (c.type === 'in' ? c.value : -c.value), null])
   const monthSort = useSort(monthly, [([k]) => k, ([, v]) => v.i, ([, v]) => v.o, ([, v]) => v.i - v.o, null])
   const addCash = (c: Cash) => { set((s) => ({ ...s, cash: s.cash.some((x) => x.id === c.id) ? s.cash.map((x) => (x.id === c.id ? c : x)) : [...s.cash, c] })); setForm(null); setEditing(null) }
-  const registerPay = (eventId: string, value: number, method: string, bankId?: string) => {
-    const ev = db.events.find((e) => e.id === eventId)!
-    set((s) => ({
-      ...s,
-      payments: s.payments.map((p) => (p.eventId === eventId ? { ...p, paid: p.paid + value } : p)),
-      cash: [...s.cash, { id: uid('c'), type: 'in', desc: `Pagamento — ${ev.type} ${ev.client}`, category: 'Eventos', date: TODAY, method, value, bankId: bankId || undefined, eventId }],
-    }))
+  const registerPay = (key: string, value: number, method: string, bankId?: string) => {
+    const row = payRows.find((x) => x.p.eventId === key)
+    if (!row) return
+    const fromQuote = key.startsWith('q:')
+    const eventId = fromQuote ? uid('e') : key
+    set((s) => {
+      // proposta fechada sem evento: cria o evento na agenda e liga a proposta a ele
+      const events = fromQuote ? [...s.events, { ...row.e, id: eventId, status: 'confirmado' as const }] : s.events
+      const docs = fromQuote ? s.docs.map((d) => (d.id === key.slice(2) ? { ...d, eventId } : d)) : s.docs
+      const has = s.payments.some((p) => p.eventId === eventId)
+      const payments = has ? s.payments.map((p) => (p.eventId === eventId ? { ...p, paid: p.paid + value } : p)) : [...s.payments, { id: uid('p'), eventId, total: row.p.total, paid: value }]
+      return {
+        ...s, events, docs, payments,
+        cash: [...s.cash, { id: uid('c'), type: 'in', desc: `Pagamento — ${row.e.type} ${row.e.client}`, category: 'Eventos', date: TODAY, method, value, bankId: bankId || undefined, eventId }],
+      }
+    })
     setPayFor(null)
   }
 
@@ -95,7 +111,7 @@ export default function Finance() {
         <Stat label="Saldo atual do caixa" value={brl(balance)} tone={balance < 0 ? 'down' : undefined} />
         <Stat label="Entradas no período" value={brl(inc)} />
         <Stat label="Saídas no período" value={brl(out)} />
-        <Stat label="A receber de clientes" value={brl(db.payments.filter((p) => db.events.find((e) => e.id === p.eventId)?.status !== 'cancelado').reduce((a, p) => a + Math.max(0, p.total - p.paid), 0))} />
+        <Stat label="A receber de clientes" value={brl(payRows.filter((x) => x.e.status !== 'cancelado').reduce((a, x) => a + Math.max(0, x.bal), 0))} />
       </div>
       <Tabs value={tab} onChange={setTab} items={[{ id: 'graf', label: 'Gráficos' }, { id: 'contas', label: 'Contas a pagar' }, { id: 'pag', label: 'Pagamentos de clientes' }, { id: 'proj', label: 'Projeção futura' }, { id: 'bancos', label: 'Por conta bancária' }, { id: 'caixa', label: 'Fluxo de caixa' }, { id: 'evento', label: 'Lucro por evento' }, { id: 'resumo', label: 'Resumo mensal' }]} />
 
@@ -118,7 +134,7 @@ export default function Finance() {
                     <td className="td text-right tabular-nums">{brl(p.paid)}</td>
                     <td className="td text-right tabular-nums font-medium">{brl(Math.max(0, bal))}</td>
                     <td className="td"><Badge tone={st[0] as 'ok'}>{st[1]}</Badge></td>
-                    <td className="td text-right whitespace-nowrap">{bal > 0 && e.status !== 'cancelado' && <span className="inline-flex gap-1.5"><button className="btn btn-ghost btn-sm" onClick={() => bill(e.id)}><Receipt size={15} /> Cobrar</button><button className="btn btn-outline btn-sm" onClick={() => setPayFor(e.id)}><HandCoins size={15} /> Receber</button></span>}</td>
+                    <td className="td text-right whitespace-nowrap">{bal > 0 && e.status !== 'cancelado' && <span className="inline-flex gap-1.5">{!e.id.startsWith('q:') && <button className="btn btn-ghost btn-sm" onClick={() => bill(e.id)}><Receipt size={15} /> Cobrar</button>}<button className="btn btn-outline btn-sm" onClick={() => setPayFor(e.id)}><HandCoins size={15} /> Receber</button></span>}</td>
                   </tr>
                 )
               })}
@@ -171,7 +187,7 @@ export default function Finance() {
       {form && <CashForm type={form} onClose={() => setForm(null)} onSave={addCash} />}
       {editing && <CashForm key={editing.id} type={editing.type} edit={editing} onClose={() => setEditing(null)} onSave={addCash} />}
       {costFor && <EventCosts eventId={costFor} onClose={() => setCostFor(null)} />}
-      {payFor && <PayForm eventId={payFor} onClose={() => setPayFor(null)} onSave={registerPay} />}
+      {payFor && payRows.find((x) => x.p.eventId === payFor) && <PayForm row={payRows.find((x) => x.p.eventId === payFor)!} onClose={() => setPayFor(null)} onSave={registerPay} />}
     </>
   )
 }
@@ -204,10 +220,10 @@ export function CashForm({ type, onClose, onSave, eventId = '', edit }: { type: 
   )
 }
 
-function PayForm({ eventId, onClose, onSave }: { eventId: string; onClose: () => void; onSave: (id: string, v: number, m: string, bankId?: string) => void }) {
+function PayForm({ row, onClose, onSave }: { row: { p: { eventId: string; total: number; paid: number }; e: { type: string; client: string } }; onClose: () => void; onSave: (id: string, v: number, m: string, bankId?: string) => void }) {
   const { db } = useDB()
-  const e = db.events.find((x) => x.id === eventId)!
-  const p = db.payments.find((x) => x.eventId === eventId)!
+  const { e, p } = row
+  const eventId = p.eventId
   const bal = p.total - p.paid
   const [v, setV] = useState(String(bal))
   const [m, setM] = useState('PIX')
