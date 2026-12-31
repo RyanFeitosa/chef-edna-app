@@ -6,7 +6,9 @@ import { eventName, useDB, type Cash, type Doc } from '@/lib/store'
 import { agendaEntries } from '@/lib/agendaData'
 import { dues } from './Bills'
 import { eventResult } from '@/lib/eventCost'
-import { blankInvoice } from './Docs'
+import { blankInvoice, invoiceFromProposal } from './Docs'
+import PayForm, { METHODS } from '@/components/PayForm'
+import { payRowsOf, receivePayment, type PayRow } from '@/lib/receive'
 import FinanceCharts from './FinanceCharts'
 import Bills from './Bills'
 import { useAdminNav } from './nav'
@@ -16,7 +18,6 @@ export const CATS_IN = ['Eventos', 'Pratos congelados', 'Outras receitas']
 export const CATS_OUT = ['Ingredientes', 'Equipe', 'Contas de consumo', 'Aluguel', 'Transporte', 'Marketing', 'Impostos', 'Outras despesas']
 export const bankName = (b: { label: string; bank: string }) => b.label || b.bank || 'Conta'
 const bankLabel = (db: { settings: { banks: { id: string; label: string; bank: string }[] } }, id?: string) => { const b = db.settings.banks.find((x) => x.id === id); return b ? bankName(b) : '' }
-const METHODS = ['PIX', 'Transferência', 'Dinheiro', 'Cartão', 'Boleto']
 
 export default function Finance() {
   const { db, set } = useDB()
@@ -72,36 +73,25 @@ export default function Finance() {
   }, [db.cash])
 
   // Ordenação por clique nos cabeçalhos (v23)
-  // v28: entram também propostas fechadas que ainda não viraram evento e eventos sem linha de pagamento; ao receber, o app cria o que faltar
-  const payRows = agendaEntries(db).flatMap((en) => {
-    if (en.docId) return en.phase === 'fechado' ? [{ p: { id: `v-${en.key}`, eventId: en.key, total: en.total, paid: 0 }, e: en.e, bal: en.total }] : []
-    const real = db.payments.find((p) => p.eventId === en.e.id)
-    if (real) return [{ p: real, e: en.e, bal: real.total - real.paid }]
-    if (en.phase === 'aguardando') return []
-    return [{ p: { id: `v-${en.key}`, eventId: en.e.id, total: en.e.value, paid: 0 }, e: en.e, bal: en.e.value }]
-  })
+  // v29: eventos, propostas fechadas e faturas de qualquer cliente; ao receber, o app cria o que faltar
+  const payRows = payRowsOf(db)
   const payStatus = (x: { p: { total: number; paid: number }; e: { status: string }; bal: number }): [string, string] => (x.e.status === 'cancelado' ? ['bad', 'Cancelado'] : x.p.total === 0 ? ['neutral', 'Sem valor'] : x.bal <= 0 ? ['ok', 'Quitado'] : x.p.paid > 0 ? ['warn', 'Parcial'] : ['bad', 'Pendente'])
   const paySort = useSort(payRows, [(x) => x.e.client, (x) => x.e.date, (x) => x.p.total, (x) => x.p.paid, (x) => Math.max(0, x.bal), (x) => payStatus(x)[1], null])
   const cashSort = useSort(filtered, [(c) => c.date, (c) => c.desc, (c) => c.category, (c) => c.method, (c) => (c.type === 'in' ? c.value : -c.value), null])
   const monthSort = useSort(monthly, [([k]) => k, ([, v]) => v.i, ([, v]) => v.o, ([, v]) => v.i - v.o, null])
-  const addCash = (c: Cash) => { set((s) => ({ ...s, cash: s.cash.some((x) => x.id === c.id) ? s.cash.map((x) => (x.id === c.id ? c : x)) : [...s.cash, c] })); setForm(null); setEditing(null) }
-  const registerPay = (key: string, value: number, method: string, bankId?: string) => {
-    const row = payRows.find((x) => x.p.eventId === key)
-    if (!row) return
-    const fromQuote = key.startsWith('q:')
-    const eventId = fromQuote ? uid('e') : key
-    set((s) => {
-      // proposta fechada sem evento: cria o evento na agenda e liga a proposta a ele
-      const events = fromQuote ? [...s.events, { ...row.e, id: eventId, status: 'confirmado' as const }] : s.events
-      const docs = fromQuote ? s.docs.map((d) => (d.id === key.slice(2) ? { ...d, eventId } : d)) : s.docs
-      const has = s.payments.some((p) => p.eventId === eventId)
-      const payments = has ? s.payments.map((p) => (p.eventId === eventId ? { ...p, paid: p.paid + value } : p)) : [...s.payments, { id: uid('p'), eventId, total: row.p.total, paid: value }]
-      return {
-        ...s, events, docs, payments,
-        cash: [...s.cash, { id: uid('c'), type: 'in', desc: `Pagamento — ${row.e.type} ${row.e.client}`, category: 'Eventos', date: TODAY, method, value, bankId: bankId || undefined, eventId }],
-      }
-    })
-    setPayFor(null)
+  // v29: entrada nova ligada a um evento, proposta fechada ou fatura: puxa os dados e marca como recebido
+  const addCash = (c: Cash, link?: string) => {
+    const row = link ? payRows.find((x) => x.key === link) : undefined
+    if (row) set((s) => receivePayment(s, row, c.value, c.method, c.bankId, { desc: c.desc, date: c.date, category: c.category }))
+    else set((s) => ({ ...s, cash: s.cash.some((x) => x.id === c.id) ? s.cash.map((x) => (x.id === c.id ? c : x)) : [...s.cash, c] }))
+    setForm(null); setEditing(null)
+  }
+  const invoiceFor = (row: PayRow) => {
+    const q = db.docs.find((d) => d.id === row.docId)
+    if (!q) return
+    const doc = invoiceFromProposal(db, q)
+    set((s) => ({ ...s, docs: [doc, ...s.docs] }))
+    go('docs', { docId: doc.id })
   }
 
   return (
@@ -134,7 +124,7 @@ export default function Finance() {
                     <td className="td text-right tabular-nums">{brl(p.paid)}</td>
                     <td className="td text-right tabular-nums font-medium">{brl(Math.max(0, bal))}</td>
                     <td className="td"><Badge tone={st[0] as 'ok'}>{st[1]}</Badge></td>
-                    <td className="td text-right whitespace-nowrap">{bal > 0 && e.status !== 'cancelado' && <span className="inline-flex gap-1.5">{!e.id.startsWith('q:') && <button className="btn btn-ghost btn-sm" onClick={() => bill(e.id)}><Receipt size={15} /> Cobrar</button>}<button className="btn btn-outline btn-sm" onClick={() => setPayFor(e.id)}><HandCoins size={15} /> Receber</button></span>}</td>
+                    <td className="td text-right whitespace-nowrap">{bal > 0 && e.status !== 'cancelado' && <span className="inline-flex gap-1.5">{x.kind === 'evento' ? <button className="btn btn-ghost btn-sm" onClick={() => bill(e.id)}><Receipt size={15} /> Cobrar</button> : x.kind === 'proposta' ? <button className="btn btn-ghost btn-sm" onClick={() => invoiceFor(x)}><Receipt size={15} /> Fazer fatura</button> : <button className="btn btn-ghost btn-sm" onClick={() => go('docs', { docId: x.docId })}><Receipt size={15} /> Abrir fatura</button>}<button className="btn btn-outline btn-sm" onClick={() => setPayFor(x.key)}><HandCoins size={15} /> Receber</button></span>}</td>
                   </tr>
                 )
               })}
@@ -187,13 +177,17 @@ export default function Finance() {
       {form && <CashForm type={form} onClose={() => setForm(null)} onSave={addCash} />}
       {editing && <CashForm key={editing.id} type={editing.type} edit={editing} onClose={() => setEditing(null)} onSave={addCash} />}
       {costFor && <EventCosts eventId={costFor} onClose={() => setCostFor(null)} />}
-      {payFor && payRows.find((x) => x.p.eventId === payFor) && <PayForm row={payRows.find((x) => x.p.eventId === payFor)!} onClose={() => setPayFor(null)} onSave={registerPay} />}
+      {payFor && payRows.find((x) => x.key === payFor) && <PayForm row={payRows.find((x) => x.key === payFor)!} onClose={() => setPayFor(null)} />}
     </>
   )
 }
 
-export function CashForm({ type, onClose, onSave, eventId = '', edit }: { type: 'in' | 'out'; onClose: () => void; onSave: (c: Cash) => void; eventId?: string; edit?: Cash }) {
+export function CashForm({ type, onClose, onSave, eventId = '', edit }: { type: 'in' | 'out'; onClose: () => void; onSave: (c: Cash, link?: string) => void; eventId?: string; edit?: Cash }) {
   const { db } = useDB()
+  // v29: entrada ligada a um evento, proposta fechada ou fatura: puxa os dados corretos e marca como recebido
+  const rows = type === 'in' && !edit ? payRowsOf(db).filter((r) => r.bal > 0.004 && r.e.status !== 'cancelado').sort((a, b) => a.e.client.localeCompare(b.e.client)) : []
+  const [link, setLink] = useState('')
+  const linked = rows.find((r) => r.key === link)
   const cats = [...new Set([...(type === 'in' ? CATS_IN : CATS_OUT), ...(type === 'in' ? db.settings.catsIn : db.settings.catsOut), ...(edit ? [edit.category] : [])])]
   const [f, setF] = useState(edit ? { desc: edit.desc, category: edit.category, date: edit.date, method: edit.method, value: String(edit.value), eventId: edit.eventId ?? '', bankId: edit.bankId ?? '' } : { desc: '', category: cats[0], date: TODAY, method: db.settings.defaultMethod || 'PIX', value: '', eventId, bankId: type === 'in' ? db.settings.defaultBank || '' : '' })
   const [errs, setErrs] = useState<Record<string, string>>({})
@@ -202,46 +196,47 @@ export function CashForm({ type, onClose, onSave, eventId = '', edit }: { type: 
     if (!f.desc.trim()) e.desc = 'Descreva o lançamento.'
     if (!(+f.value > 0)) e.value = 'Informe um valor maior que zero.'
     if (!f.date) e.date = 'Informe a data.'
+    if (linked && +f.value > linked.bal + 0.001) e.value = `O saldo em aberto é ${brl(linked.bal)}.`
     setErrs(e)
-    if (!Object.keys(e).length) onSave({ id: edit?.id ?? uid('c'), type, desc: f.desc.trim(), category: f.category, date: f.date, method: f.method, value: +f.value, eventId: f.eventId || undefined, bankId: f.bankId || undefined })
+    if (!Object.keys(e).length) onSave({ id: edit?.id ?? uid('c'), type, desc: f.desc.trim(), category: f.category, date: f.date, method: f.method, value: +f.value, eventId: f.eventId || undefined, bankId: f.bankId || undefined }, linked?.key)
+  }
+  const pick = (key: string) => {
+    setLink(key)
+    const r = rows.find((x) => x.key === key)
+    if (!r) return
+    setF((x) => ({ ...x, desc: `Pagamento — ${r.e.type} ${r.e.client}`, category: r.kind === 'fatura' && r.e.type === 'Pratos congelados' ? 'Pratos congelados' : 'Eventos', value: String(Math.round(r.bal * 100) / 100), eventId: r.kind === 'evento' ? r.key : '' }))
   }
   return (
     <Modal title={edit ? (type === 'in' ? 'Editar entrada' : 'Editar saída') : type === 'in' ? 'Nova entrada' : 'Nova saída'} onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={submit}>{edit ? 'Salvar' : 'Lançar'}</button></>}>
       <div className="grid sm:grid-cols-2 gap-4">
+        {rows.length > 0 && (
+          <div className="sm:col-span-2">
+            <Field label="Vincular a um evento, proposta fechada ou fatura (opcional)">
+              <Select value={link} onChange={(e) => pick(e.target.value)}>
+                <option value="">Sem vínculo (entrada avulsa)</option>
+                {rows.map((r) => <option key={r.key} value={r.key}>{r.kind === 'fatura' ? 'Fatura' : r.kind === 'proposta' ? 'Proposta fechada' : 'Evento'} · {r.e.client} · {r.e.type} · {fmtDate(r.e.date)} · falta {brl(r.bal)}</option>)}
+              </Select>
+            </Field>
+            {linked && (
+              <dl className="mt-3 rounded-xl border border-line bg-cream-2/60 p-3 text-sm grid grid-cols-2 gap-x-4 gap-y-1">
+                <dt className="text-ink-soft">Cliente</dt><dd className="text-right font-medium">{linked.e.client}</dd>
+                <dt className="text-ink-soft">{linked.kind === 'fatura' ? 'Fatura de' : 'Evento'}</dt><dd className="text-right">{linked.e.type} · {fmtDate(linked.e.date)}</dd>
+                <dt className="text-ink-soft">Total</dt><dd className="text-right tabular-nums">{brl(linked.p.total)}</dd>
+                <dt className="text-ink-soft">Já recebido</dt><dd className="text-right tabular-nums">{brl(linked.p.paid)}</dd>
+                <dt className="text-ink-soft">Saldo em aberto</dt><dd className="text-right tabular-nums font-medium text-wine">{brl(linked.bal)}</dd>
+              </dl>
+            )}
+            {linked && <p className="text-xs text-ink-soft mt-2">Confira o valor abaixo. Ao lançar, o saldo diminui e {linked.kind === 'fatura' ? 'a fatura fica' : 'o evento e as faturas dele ficam'} marcados como recebidos.</p>}
+          </div>
+        )}
         <Field label="Descrição *" error={errs.desc} className="sm:col-span-2"><Input value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} invalid={!!errs.desc} /></Field>
         <Field label="Categoria"><Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{cats.map((c) => <option key={c}>{c}</option>)}</Select></Field>
         <Field label="Forma de pagamento"><Select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{METHODS.map((c) => <option key={c}>{c}</option>)}</Select></Field>
         {db.settings.banks.length > 0 && <Field label={type === 'in' ? 'Entrou em qual conta?' : 'Saiu de qual conta?'} className="sm:col-span-2"><Select value={f.bankId} onChange={(e) => setF({ ...f, bankId: e.target.value })}><option value="">Não informar</option>{db.settings.banks.map((b) => <option key={b.id} value={b.id}>{bankName(b)}</option>)}</Select></Field>}
         <Field label="Data *" error={errs.date}><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} invalid={!!errs.date} /></Field>
         <Field label="Valor (R$) *" error={errs.value}><Input type="number" min={0} step="0.01" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} invalid={!!errs.value} /></Field>
-        <Field label="Evento (para o custo e lucro do evento)" className="sm:col-span-2"><Select value={f.eventId} onChange={(e) => setF({ ...f, eventId: e.target.value })}><option value="">Nenhum</option>{[...db.events].sort((a, b) => b.date.localeCompare(a.date)).map((e) => <option key={e.id} value={e.id}>{fmtDate(e.date)} · {e.type} — {e.client}</option>)}</Select></Field>
+        {!linked && <Field label="Evento (para o custo e lucro do evento)" className="sm:col-span-2"><Select value={f.eventId} onChange={(e) => setF({ ...f, eventId: e.target.value })}><option value="">Nenhum</option>{[...db.events].sort((a, b) => b.date.localeCompare(a.date)).map((e) => <option key={e.id} value={e.id}>{fmtDate(e.date)} · {e.type} — {e.client}</option>)}</Select></Field>}
       </div>
-    </Modal>
-  )
-}
-
-function PayForm({ row, onClose, onSave }: { row: { p: { eventId: string; total: number; paid: number }; e: { type: string; client: string } }; onClose: () => void; onSave: (id: string, v: number, m: string, bankId?: string) => void }) {
-  const { db } = useDB()
-  const { e, p } = row
-  const eventId = p.eventId
-  const bal = p.total - p.paid
-  const [v, setV] = useState(String(bal))
-  const [m, setM] = useState('PIX')
-  const [bank, setBank] = useState(db.settings.defaultBank || db.settings.banks[0]?.id || '')
-  const [err, setErr] = useState('')
-  const submit = () => {
-    if (!(+v > 0) || +v > bal + 0.001) return setErr(`Informe um valor entre R$ 0,01 e ${brl(bal)}.`)
-    onSave(eventId, +v, m, bank)
-  }
-  return (
-    <Modal title="Registrar pagamento" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={submit}>Confirmar recebimento</button></>}>
-      <p className="mb-4 text-ink-soft">{e.type} — <b className="text-ink">{e.client}</b> · saldo em aberto <b className="text-wine">{brl(bal)}</b></p>
-      <div className="grid sm:grid-cols-2 gap-4">
-        <Field label="Valor recebido (R$)" error={err}><Input type="number" step="0.01" value={v} onChange={(x) => setV(x.target.value)} invalid={!!err} /></Field>
-        <Field label="Forma de pagamento"><Select value={m} onChange={(x) => setM(x.target.value)}>{METHODS.map((c) => <option key={c}>{c}</option>)}</Select></Field>
-        {db.settings.banks.length > 0 && <Field label="Entrou em qual conta?" className="sm:col-span-2"><Select value={bank} onChange={(x) => setBank(x.target.value)}><option value="">Não informar</option>{db.settings.banks.map((b) => <option key={b.id} value={b.id}>{bankName(b)}</option>)}</Select></Field>}
-      </div>
-      <p className="text-sm text-ink-soft mt-4">O valor entra automaticamente no fluxo de caixa.</p>
     </Modal>
   )
 }

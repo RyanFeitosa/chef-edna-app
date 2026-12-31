@@ -6,7 +6,7 @@ export type Phase = 'fechado' | 'aguardando' | 'realizado' | 'cancelado'
 export interface Entry { key: string; e: EventItem; phase: Phase; /** orçamento ainda sem evento criado na agenda */ docId?: string; total: number }
 
 const norm = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-const isEventQuote = (d: Doc) => d.kind === 'orcamento' && !d.promo && d.service !== 'congelados'
+const isEventQuote = (d: Doc) => d.kind === 'orcamento' && !d.promo && !d.legacy && d.service !== 'congelados'
 
 /** Orçamentos que pertencem a um evento: ligados a ele ou, sem ligação, do mesmo cliente no mesmo dia */
 export function quotesOf(db: DB, e: EventItem) {

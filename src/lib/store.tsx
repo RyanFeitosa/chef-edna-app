@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { toast } from './toast'
 import { bootData, onStorageError, saveDB } from './storage'
 import { addDays, hoursBetween, lastMonths, monthKey, TODAY, uid } from './utils'
-import { contractClauses, defaultOrcamento } from './templates'
+import { contractClauses, defaultOrcamento, proposalTotal } from './templates'
 
 export type EventStatus = 'confirmado' | 'pendente' | 'realizado' | 'cancelado'
 export interface EventItem { id: string; client: string; type: string; date: string; time: string; place: string; guests: number; status: EventStatus; team: string; value: number; phone?: string
@@ -60,6 +60,12 @@ export interface Doc {
   custom?: { cliente?: string; cozinha?: string }
   /** v17: edição manual guardada mas desligada (o documento volta a usar o modelo e os campos); sem apagar a edição */
   customOff?: { cliente?: boolean; cozinha?: boolean }
+  /** v29: documento concluído (sai do Comercial e fica só em Arquivos) */
+  done?: boolean; doneAt?: string
+  /** v29: documento antigo importado de PDF (o PDF fica guardado neste aparelho); não mexe na agenda nem nos avisos */
+  legacy?: boolean; pdf?: { name: string; size: number }
+  /** v29: fatura: quanto já foi recebido por ela e quando quitou */
+  received?: number; receivedAt?: string
 }
 /** Ficha do cliente */
 export interface Client { id: string; name: string; phone: string; email: string; doc: string; address: string; birthday: string; origin: string; notes: string; created: string
@@ -125,7 +131,9 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface Payment { id: string; eventId: string; total: number; paid: number }
 export interface Cash { id: string; type: 'in' | 'out'; desc: string; category: string; date: string; method: string; value: number; eventId?: string
   /** v18: conta bancária em que o valor entrou (ou saiu); vazio = não informada */
-  bankId?: string }
+  bankId?: string
+  /** v29: fatura a que este recebimento se refere */
+  docId?: string }
 export interface Stock { id: string; name: string; cat: string; total: number; inUse: number; min: number; photo?: string }
 export interface Move { id: string; itemId: string; kind: 'entrada' | 'baixa' | 'reserva' | 'devolução'; qty: number; eventId?: string; date: string; note: string }
 export interface Staff { id: string; name: string; role: string; type: 'horista' | 'diarista'; rate: number; phone: string; active: boolean; doc?: string; eventRate?: number }
@@ -158,6 +166,8 @@ export interface DB {
   settings: Settings
   /** avisos marcados como feitos */
   dismissed?: string[]
+  /** v29: quando cada aviso foi marcado como feito (ms); os feitos saem da tela depois de 3 horas */
+  dismissedAt?: Record<string, number>
   /** avaliações dos clientes (v14) */
   reviews?: Review[]
   /** tipos de evento criados pela Chef na hora do orçamento (v14) */
@@ -389,7 +399,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   ref.current = db
   const set = (fn: (d: DB) => DB, quiet = false) => {
     const prev = ref.current
-    const next = closeOnInvoice(prev, approveOnPayment(prev, fn(prev)))
+    const next = closeToEvent(prev, closeOnInvoice(prev, approveOnPayment(prev, fn(prev))))
     ref.current = next
     setDb(next)
     if (!quiet) announce(prev, next)
@@ -428,12 +438,40 @@ function approveOnPayment(a: DB, b: DB): DB {
   return changed ? { ...b, docs } : b
 }
 
+/** Regra (v29): proposta marcada como "fechada" = o evento vai acontecer. Ele entra na agenda (confirmado) e no financeiro (a receber). */
+function closeToEvent(a: DB, b: DB): DB {
+  if (a.docs === b.docs) return b
+  const prev = new Map(a.docs.map((d) => [d.id, d]))
+  const norm = (t: string) => t.trim().toLowerCase()
+  const fresh = b.docs.filter((d) => d.kind === 'orcamento' && !d.promo && !d.legacy && d.service !== 'congelados' && d.status === 'fechada' && !d.eventId && prev.get(d.id)?.status !== 'fechada')
+  if (!fresh.length) return b
+  const events = [...b.events]
+  const payments = [...b.payments]
+  const link = new Map<string, string>()
+  let created = 0, noDate = 0
+  for (const d of fresh) {
+    if (!d.date || !d.client.trim()) { noDate++; continue }
+    const same = events.find((e) => norm(e.client) === norm(d.client) && e.date === d.date && e.status !== 'cancelado')
+    if (same) { link.set(d.id, same.id); continue }
+    const total = proposalTotal(d)
+    const id = uid('e')
+    events.push({ id, client: d.client, type: d.eventType || 'Evento', date: d.date, time: d.time || '', place: d.place || '', guests: d.guests || 0, status: 'confirmado', team: '', value: total, phone: d.phone })
+    payments.push({ id: uid('p'), eventId: id, total, paid: 0 })
+    link.set(d.id, id)
+    created++
+  }
+  if (noDate) toast('Proposta fechada sem data do evento: informe a data e o cliente para ela entrar na agenda', 'info')
+  if (!link.size) return b
+  if (created) toast('Proposta fechada: o evento entrou na Agenda e no Financeiro', 'info')
+  return { ...b, docs: b.docs.map((d) => (link.has(d.id) ? { ...d, eventId: link.get(d.id) } : d)), events, payments }
+}
+
 /** Regra (v27): fatura de evento criada = evento fechado e será realizado.
  *  A proposta do evento passa a "fechada" e o evento pendente passa a "confirmado". Pratos congelados e faturas simples ficam de fora. */
 function closeOnInvoice(a: DB, b: DB): DB {
   if (a.docs === b.docs) return b
   const had = new Set(a.docs.map((d) => d.id))
-  const fresh = b.docs.filter((d) => d.kind === 'recibo' && d.service !== 'congelados' && d.service !== 'simples' && (!had.has(d.id) || ((o) => o?.eventId !== d.eventId || o?.client !== d.client)(a.docs.find((x) => x.id === d.id))))
+  const fresh = b.docs.filter((d) => d.kind === 'recibo' && !d.legacy && d.service !== 'congelados' && d.service !== 'simples' && (!had.has(d.id) || ((o) => o?.eventId !== d.eventId || o?.client !== d.client)(a.docs.find((x) => x.id === d.id))))
   if (!fresh.length) return b
   const norm = (t: string) => t.trim().toLowerCase()
   const evIds = new Set<string>()

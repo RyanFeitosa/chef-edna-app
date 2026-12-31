@@ -33,7 +33,7 @@ export function computeAlerts(db: DB, withDone = false): Alert[] {
   const sign = db.settings.signer ? `Aqui é a ${db.settings.signer.split(' ')[0]}, da ${db.settings.company}.` : `Aqui é da ${db.settings.company}.`
 
   // Propostas em aberto: validade vencendo ou vencida há pouco
-  for (const d of db.docs.filter((x) => x.kind === 'orcamento' && !x.promo && (x.status ?? 'aberta') === 'aberta' && x.client)) {
+  for (const d of db.docs.filter((x) => x.kind === 'orcamento' && !x.promo && !x.legacy && (x.status ?? 'aberta') === 'aberta' && x.client)) {
     const until = addDays(d.updated, d.validity || 0)
     if (until > addDays(TODAY, A.proposalDays) || until < addDays(TODAY, -7)) continue
     const ev = d.eventType ? d.eventType.toLowerCase() : 'evento'
@@ -46,7 +46,7 @@ export function computeAlerts(db: DB, withDone = false): Alert[] {
     })
   }
   // Proposta fechada sem recibo de cobrança
-  for (const d of db.docs.filter((x) => x.kind === 'orcamento' && x.status === 'fechada')) {
+  for (const d of db.docs.filter((x) => x.kind === 'orcamento' && !x.legacy && x.status === 'fechada')) {
     const has = db.docs.some((r) => r.kind === 'recibo' && ((d.eventId && r.eventId === d.eventId) || sameName(r.client, d.client)))
     if (has) continue
     out.push({ id: `recibo-${d.id}`, kind: 'recibo', date: TODAY, ref: d.id, title: `Proposta fechada com ${d.client}: fazer a fatura`, text: `${d.title} · ${brl(docTotal(d))}` })
