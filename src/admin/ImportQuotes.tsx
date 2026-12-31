@@ -11,31 +11,56 @@ import { TODAY, uid } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { useAdminNav } from './nav'
 import { blank, blankFrozen } from './Docs'
+import { putPdf } from '@/lib/pdfStore'
 
 /** Valores do formulário de revisão (tudo texto, como a pessoa digita) */
 interface F {
   client: string; phone: string; eventType: string; service: 'evento' | 'congelados'; date: string; time: string; place: string; guests: string; equip: string
   priceMode: 'pessoa' | 'total'; price: string; minGuests: string; validity: string; issued: string; greeting: string
   staff: string; drinks: string; obs: string; sel: Record<string, string>; dishes: string
+  /** v29: o que é o documento e como ele fica no sistema */
+  kind: 'orcamento' | 'recibo'; status: 'fechada' | 'aberta' | 'recusada'; paid: boolean; docNo: string; upcoming: boolean; done: boolean; attach: boolean
 }
 type Status = 'pendente' | 'salvo' | 'ignorado' | 'erro'
-interface Item { id: string; file: string; status: Status; error?: string; parsed?: Parsed; f?: F; lines?: string[]; savedDocId?: string }
+interface Item { id: string; file: string; raw?: File; status: Status; error?: string; parsed?: Parsed; f?: F; lines?: string[]; savedDocId?: string }
 
 const num = (s: string) => { const t = s.trim(); if (!t) return 0; const n = /,/.test(t) ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t.replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0 }
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
 const money = (n: number) => (n ? n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '')
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim()
 
-const toForm = (p: Parsed): F => ({
+const toForm = (p: Parsed, name = ''): F => ({
   client: p.client, phone: '', eventType: p.eventType, service: p.service, date: p.date, time: p.time, place: p.place, guests: p.guests ? String(p.guests) : '', equip: p.equip,
   priceMode: p.priceMode, price: money(p.priceMode === 'pessoa' ? p.pricePP : p.totalValue), minGuests: p.minGuests ? String(p.minGuests) : '', validity: p.validity ? String(p.validity) : '', issued: p.issued, greeting: p.greeting,
   staff: p.staff.join('\n'), drinks: p.drinks.join('\n'), obs: p.obs.join('\n'), sel: Object.fromEntries(Object.entries(p.sel).map(([k, v]) => [k, v.join('\n')])), dishes: p.dishes.join('\n'),
+  kind: /fatura|recibo|invoice/i.test(name) ? 'recibo' : 'orcamento', status: 'aberta', paid: false, docNo: '', upcoming: false, done: true, attach: true,
 })
 
 /** Monta o documento no formato de orçamento do app a partir do que foi revisado */
-function buildDoc(f: F, p: Parsed, db: ReturnType<typeof useDB>['db']): Doc {
+function buildDoc(f: F, p: Parsed, db: ReturnType<typeof useDB>['db'], file?: File): Doc {
+  const d = buildBase(f, p, db)
+  // v29: situação, arquivo e conclusão. Documento antigo não mexe na agenda nem nos avisos, a não ser que o evento ainda vá acontecer.
+  if (f.kind === 'orcamento') d.status = f.status
+  d.legacy = !f.upcoming
+  if (f.done) { d.done = true; d.doneAt = TODAY }
+  if (f.attach && file) d.pdf = { name: file.name, size: file.size }
+  return d
+}
+function buildBase(f: F, p: Parsed, db: ReturnType<typeof useDB>['db']): Doc {
   const guests = Math.round(num(f.guests))
   const price = num(f.price)
+  if (f.kind === 'recibo') {
+    const d = blank('recibo', undefined, db)
+    const congelados = f.service === 'congelados'
+    Object.assign(d, {
+      client: f.client.trim(), phone: f.phone.trim() || undefined, title: `Fatura — ${f.client.trim() || 'cliente'}${f.docNo.trim() ? ` nº ${f.docNo.trim()}` : ''}`, docNo: f.docNo.trim() || undefined,
+      service: congelados ? 'congelados' as const : 'evento' as const, eventType: f.eventType.trim(), date: f.date, place: f.place.trim(), guests, issued: f.issued || TODAY, delivery: f.date || undefined,
+      lines: [{ desc: congelados ? 'Pratos congelados (fatura importada)' : `Serviço de buffet${f.eventType.trim() ? ` · ${f.eventType.trim().toLowerCase()}` : ''} (fatura importada)`, qty: 1, unit: price }],
+      paidBefore: 0, advance: undefined, obs: lines(f.obs).join('\n'),
+      ...(f.paid ? { received: price, receivedAt: f.issued || TODAY } : {}),
+    })
+    return d
+  }
   const common = { client: f.client.trim(), phone: f.phone.trim() || undefined, date: f.date, time: f.time, place: f.place.trim(), guests, issued: f.issued || TODAY, validity: Math.round(num(f.validity)) || db.settings.validity || 3, obs: lines(f.obs).join('\n'), status: 'aberta' as const }
   if (f.service === 'congelados') {
     const d = blankFrozen('orcamento', db)
@@ -80,7 +105,7 @@ export default function ImportQuotes() {
         const ls = await fileLines(list[i])
         const p = parseQuote(ls, list[i].name)
         if (!ls.some((x) => x.trim())) throw new Error('Não achei texto neste arquivo. Se for um PDF escaneado (foto), ele não pode ser lido.')
-        out.push({ id: uid('i'), file: list[i].name, status: 'pendente', parsed: p, f: toForm(p), lines: ls })
+        out.push({ id: uid('i'), file: list[i].name, raw: list[i], status: 'pendente', parsed: p, f: toForm(p, list[i].name), lines: ls })
       } catch (e) {
         out.push({ id: uid('i'), file: list[i].name, status: 'erro', error: e instanceof Error ? e.message : String(e) })
       }
@@ -96,22 +121,24 @@ export default function ImportQuotes() {
   const nextPending = (from: number, xs: Item[]) => { const k = xs.findIndex((x, i) => i > from && x.status === 'pendente'); return k >= 0 ? k : xs.findIndex((x) => x.status === 'pendente') }
   const goNext = () => { const k = nextPending(cur, items.map((x, i) => (i === cur ? { ...x, status: 'salvo' as Status } : x))); if (k >= 0) setCur(k) }
 
-  const dup = it?.f ? db.docs.find((d) => d.kind === 'orcamento' && d.date === it.f!.date && !!it.f!.client.trim() && norm(d.client) === norm(it.f!.client)) : undefined
+  const dup = it?.f ? db.docs.find((d) => d.kind === it.f!.kind && d.date === it.f!.date && !!it.f!.client.trim() && norm(d.client) === norm(it.f!.client)) : undefined
   const problems = (() => {
     if (!it?.f) return []
     const f = it.f
     const out: string[] = []
     if (!f.client.trim()) out.push('Informe o cliente.')
-    if (f.service === 'evento' && !f.eventType.trim()) out.push('Informe o tipo de evento.')
-    if (!f.date) out.push('Informe a data.')
+    if (f.kind === 'orcamento' && f.service === 'evento' && !f.eventType.trim()) out.push('Informe o tipo de evento.')
+    if (f.kind === 'orcamento' && !f.date) out.push('Informe a data.')
+    if (f.upcoming && f.kind === 'orcamento' && f.status === 'fechada' && !f.date) out.push('Informe a data do evento para ele entrar na agenda.')
     if (!num(f.price)) out.push('Informe o valor.')
     return out
   })()
 
   const save = (open = false) => {
     if (!it?.f || !it.parsed || problems.length) return
-    const d = buildDoc(it.f, it.parsed, db)
-    const cats = it.f.service === 'evento' ? it.parsed.newCats.filter((c) => (d.sel?.[c] ?? []).length && !(db.library.cats ?? []).some((x) => x.cat === c)) : []
+    const d = buildDoc(it.f, it.parsed, db, it.raw)
+    if (d.pdf && it.raw) putPdf(d.id, it.raw).catch(() => toast('Não consegui guardar o PDF neste aparelho; o registro foi salvo sem ele.', 'info'))
+    const cats = it.f.kind === 'orcamento' && it.f.service === 'evento' ? it.parsed.newCats.filter((c) => (d.sel?.[c] ?? []).length && !(db.library.cats ?? []).some((x) => x.cat === c)) : []
     set((s) => ({
       ...s,
       docs: [d, ...s.docs],
@@ -121,7 +148,7 @@ export default function ImportQuotes() {
         : s.clients,
     }))
     mark('salvo', { savedDocId: d.id })
-    toast(`Orçamento de ${d.client} salvo.`)
+    toast(`${d.kind === 'recibo' ? 'Fatura' : 'Orçamento'} de ${d.client} salv${d.kind === 'recibo' ? 'a' : 'o'}.`)
     if (open) go('docs', { docId: d.id }); else goNext()
   }
   const skip = () => { mark('ignorado'); const k = nextPending(cur, items.map((x, i) => (i === cur ? { ...x, status: 'ignorado' as Status } : x))); if (k >= 0) setCur(k) }
@@ -141,8 +168,8 @@ export default function ImportQuotes() {
   return (
     <div className="space-y-4">
       <section className="card p-5 sm:p-6">
-        <h2 className="text-lg">Importar orçamentos antigos</h2>
-        <p className="text-sm text-ink-soft mt-0.5">Escolha vários arquivos Word (.docx) ou PDF gerados do Word. O app lê cliente, tipo de evento, data, local, convidados, cardápio, valores e observações, mostra tudo para você conferir e só salva o que você confirmar. Os arquivos são lidos neste aparelho e não são enviados para a internet.</p>
+        <h2 className="text-lg">Importar orçamentos e faturas antigos</h2>
+        <p className="text-sm text-ink-soft mt-0.5">Escolha vários arquivos Word (.docx) ou PDF de orçamentos (propostas) e de faturas. O app lê cliente, tipo de evento, data, local, convidados, cardápio, valores e observações, mostra tudo para você conferir e só salva o que você confirmar. Para cada documento você diz se o orçamento está fechado ou em aberto, se a fatura já foi recebida e se ele já está concluído (fica só em Arquivos). O PDF original pode ficar guardado neste aparelho. Os arquivos são lidos aqui e não são enviados para a internet.</p>
         <div
           className="mt-4 rounded-2xl border-2 border-dashed border-line p-6 text-center cursor-pointer hover:border-wine hover:bg-wine-50 transition-colors"
           onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void pick(e.dataTransfer.files) }}
@@ -196,6 +223,21 @@ export default function ImportQuotes() {
           {dup && <p className="notice-warn mt-3 text-sm rounded-xl border p-3">Já existe um orçamento de {dup.client} nesta data ({dup.title}). Se salvar, ficam dois.</p>}
           {it.status === 'pendente' || it.status === 'ignorado' ? (
             <>
+              <div className="mt-5 rounded-2xl border border-line bg-cream-2/50 p-4 grid sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <span className="label">O que é este documento?</span>
+                  <div className="inline-flex rounded-full border border-line p-0.5" role="group" aria-label="Tipo de documento">
+                    {([['orcamento', 'Orçamento / proposta'], ['recibo', 'Fatura']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={it.f!.kind === k} onClick={() => upd('kind', k)} className={`touch-44 px-4 py-1.5 rounded-full text-sm ${it.f!.kind === k ? 'bg-wine text-white' : 'text-ink-soft'}`}>{l}</button>)}
+                  </div>
+                </div>
+                {it.f.kind === 'orcamento'
+                  ? <label className="block"><span className="label">Situação do orçamento</span><select className="input" value={it.f.status} onChange={(e) => upd('status', e.target.value as F['status'])}><option value="fechada">Fechado (o cliente aprovou)</option><option value="aberta">Em aberto</option><option value="recusada">Não fechou</option></select></label>
+                  : <><label className="block"><span className="label">Número da fatura</span><input className="input" value={it.f.docNo} onChange={(e) => upd('docNo', e.target.value)} placeholder="Como está no PDF" /></label>
+                    <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={it.f.paid} onChange={(e) => upd('paid', e.target.checked)} /> Esta fatura já foi recebida (não vai aparecer como “a receber”)</label></>}
+                <label className="flex items-start gap-2 text-sm sm:col-span-2"><input className="mt-1" type="checkbox" checked={it.f.upcoming} onChange={(e) => upd('upcoming', e.target.checked)} /><span>O evento <b>ainda vai acontecer</b>: usa as regras normais do app (entra na agenda e no financeiro, gera avisos). Deixe desmarcado para documentos antigos, só para guardar o registro.</span></label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={it.f.done} onChange={(e) => upd('done', e.target.checked)} /> Já concluído (fica só em Arquivos)</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={it.f.attach} onChange={(e) => upd('attach', e.target.checked)} /> Guardar o arquivo original (PDF) neste aparelho</label>
+              </div>
               <div className="mt-5 grid sm:grid-cols-2 gap-4">
                 {L('Cliente *', 'client', <input className={cls('client')} value={it.f.client} onChange={(e) => upd('client', e.target.value)} />)}
                 {L('Telefone (para o WhatsApp)', 'phone', <input className="input" inputMode="tel" value={it.f.phone} onChange={(e) => upd('phone', e.target.value)} placeholder="Não vem nos documentos antigos" />)}
@@ -206,23 +248,24 @@ export default function ImportQuotes() {
                   </div>
                   <Note k="service" />
                 </div>
-                {it.f.service === 'evento' && L('Tipo de evento *', 'eventType', <><input className={cls('eventType')} list="imp-tipos" value={it.f.eventType} onChange={(e) => upd('eventType', e.target.value)} /><datalist id="imp-tipos">{[...EVENT_MENUS, ...(db.eventTypes ?? [])].map((t) => <option key={t} value={t} />)}</datalist></>)}
-                {L('Data *', 'date', <input type="date" className={cls('date')} value={it.f.date} onChange={(e) => upd('date', e.target.value)} />)}
+                {it.f.service === 'evento' && L(it.f.kind === 'recibo' ? 'Tipo de evento' : 'Tipo de evento *', 'eventType', <><input className={cls('eventType')} list="imp-tipos" value={it.f.eventType} onChange={(e) => upd('eventType', e.target.value)} /><datalist id="imp-tipos">{[...EVENT_MENUS, ...(db.eventTypes ?? [])].map((t) => <option key={t} value={t} />)}</datalist></>)}
+                {L(it.f.kind === 'recibo' ? 'Data do evento' : 'Data *', 'date',<input type="date" className={cls('date')} value={it.f.date} onChange={(e) => upd('date', e.target.value)} />)}
                 {L('Horário', 'time', <input type="time" className={cls('time')} value={it.f.time} onChange={(e) => upd('time', e.target.value)} />)}
                 {L('Convidados', 'guests', <input className={cls('guests')} inputMode="numeric" value={it.f.guests} onChange={(e) => upd('guests', e.target.value)} />)}
                 {L('Local', 'place', <textarea rows={2} className={cls('place')} value={it.f.place} onChange={(e) => upd('place', e.target.value)} />, true)}
-                {it.f.service === 'evento' && L('Equipamentos', 'equip', <input className={cls('equip')} value={it.f.equip} onChange={(e) => upd('equip', e.target.value)} />, true)}
+                {it.f.kind === 'orcamento' && it.f.service === 'evento' && L('Equipamentos', 'equip', <input className={cls('equip')} value={it.f.equip} onChange={(e) => upd('equip', e.target.value)} />, true)}
               </div>
 
               <h4 className="mt-6 mb-2 font-medium">Valores</h4>
               <div className="grid sm:grid-cols-4 gap-4">
-                <label className="block"><span className="label">Como cobra</span><select className="input" value={it.f.priceMode} onChange={(e) => upd('priceMode', e.target.value as F['priceMode'])}><option value="pessoa">Por pessoa</option><option value="total">Valor total</option></select></label>
-                {L(it.f.priceMode === 'pessoa' ? 'Valor por pessoa (R$) *' : 'Valor total (R$) *', 'price', <input className={cls('price')} inputMode="decimal" value={it.f.price} onChange={(e) => upd('price', e.target.value)} />)}
-                {it.f.service === 'evento' && L('Serviço mínimo (pessoas)', 'minGuests', <input className="input" inputMode="numeric" value={it.f.minGuests} onChange={(e) => upd('minGuests', e.target.value)} />)}
-                {L('Validade (dias)', 'validity', <input className={cls('validity')} inputMode="numeric" value={it.f.validity} onChange={(e) => upd('validity', e.target.value)} />)}
+                {it.f.kind === 'orcamento' && <label className="block"><span className="label">Como cobra</span><select className="input" value={it.f.priceMode} onChange={(e) => upd('priceMode', e.target.value as F['priceMode'])}><option value="pessoa">Por pessoa</option><option value="total">Valor total</option></select></label>}
+                {L(it.f.kind === 'recibo' || it.f.priceMode === 'total' ? 'Valor total (R$) *' : 'Valor por pessoa (R$) *', 'price', <input className={cls('price')} inputMode="decimal" value={it.f.price} onChange={(e) => upd('price', e.target.value)} />)}
+                {it.f.kind === 'orcamento' && it.f.service === 'evento' && L('Serviço mínimo (pessoas)', 'minGuests', <input className="input" inputMode="numeric" value={it.f.minGuests} onChange={(e) => upd('minGuests', e.target.value)} />)}
+                {it.f.kind === 'orcamento' && L('Validade (dias)', 'validity', <input className={cls('validity')} inputMode="numeric" value={it.f.validity} onChange={(e) => upd('validity', e.target.value)} />)}
                 {L('Emitido em', 'issued', <input type="date" className={cls('issued')} value={it.f.issued} onChange={(e) => upd('issued', e.target.value)} />)}
               </div>
 
+              {it.f.kind === 'orcamento' && <>
               <h4 className="mt-6 mb-2 font-medium">{it.f.service === 'evento' ? 'Cardápio' : 'Pratos'} <span className="text-ink-soft font-normal text-sm">(um por linha)</span></h4>
               {it.f.service === 'evento' ? (
                 <div className="grid sm:grid-cols-2 gap-4">
@@ -240,6 +283,7 @@ export default function ImportQuotes() {
                   <label className="block"><span className="label">Saudação</span><input className="input" value={it.f.greeting} onChange={(e) => upd('greeting', e.target.value)} placeholder="Prezado(a)" /></label>
                 </div>
               )}
+              </>}
               <div className="mt-4">{L('Observações', 'obs', <textarea className={cls('obs')} rows={Math.min(12, lines(it.f.obs).length + 1)} value={it.f.obs} onChange={(e) => upd('obs', e.target.value)} />, true)}</div>
 
               <button className="mt-5 flex items-center gap-1.5 text-sm text-ink-soft hover:text-ink" onClick={() => setShowRaw(!showRaw)} aria-expanded={showRaw}><ChevronDown size={16} className={`transition-transform ${showRaw ? 'rotate-180' : ''}`} /> Ver o texto lido do arquivo (para comparar)</button>

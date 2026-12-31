@@ -25,7 +25,7 @@ import { Connect } from './Backup'
 type Tab = 'aparencia' | 'empresa' | 'documentos' | 'financeiro' | 'equipe' | 'avisos' | 'site' | 'facil' | 'seguranca' | 'cardapio' | 'avaliacoes' | 'nuvem' | 'importar'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'aparencia', label: 'Aparência' }, { id: 'empresa', label: 'Empresa' }, { id: 'documentos', label: 'Documentos' }, { id: 'cardapio', label: 'Cardápio e pratos' }, { id: 'financeiro', label: 'Financeiro' },
-  { id: 'equipe', label: 'Equipe' }, { id: 'avisos', label: 'Avisos' }, { id: 'avaliacoes', label: 'Avaliações' }, { id: 'importar', label: 'Importar orçamentos' }, { id: 'nuvem', label: 'Nuvem (Supabase)' }, { id: 'site', label: 'Site público' }, { id: 'facil', label: 'App fácil' }, { id: 'seguranca', label: 'Segurança e dados' },
+  { id: 'equipe', label: 'Equipe' }, { id: 'avisos', label: 'Avisos' }, { id: 'avaliacoes', label: 'Avaliações' }, { id: 'importar', label: 'Importar documentos' }, { id: 'nuvem', label: 'Nuvem (Supabase)' }, { id: 'site', label: 'Site público' }, { id: 'facil', label: 'App fácil' }, { id: 'seguranca', label: 'Segurança e dados' },
 ]
 
 const Card = ({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) => (
@@ -317,7 +317,7 @@ function AlertsPrefs() {
       </Card>
       <Card title="Contador">
         <Row title="Mostrar o número de avisos no menu" desc="Bolinha com a quantidade de avisos atrasados e de hoje."><Toggle label="Mostrar contador" on={a.badge} onChange={(badge) => put({ badge })} /></Row>
-        <Row title="Avisos marcados como feitos" desc="Eles ficam escondidos. Traga todos de volta quando quiser."><button className="btn btn-ghost btn-sm" onClick={() => set((d) => ({ ...d, dismissed: [] }))}>Mostrar de novo</button></Row>
+        <Row title="Avisos marcados como feitos" desc="Eles ficam escondidos. Traga todos de volta quando quiser."><button className="btn btn-ghost btn-sm" onClick={() => set((d) => ({ ...d, dismissed: [], dismissedAt: {} }))}>Mostrar de novo</button></Row>
         <Row title="Voltar ao padrão"><button className="btn btn-ghost btn-sm" onClick={() => put({ ...DEFAULT_ALERTS })}><RotateCcw size={15} /> Restaurar</button></Row>
       </Card>
     </>
