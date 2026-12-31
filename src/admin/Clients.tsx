@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, MessageCircle, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { Camera, LayoutGrid, List, MessageCircle, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { useSort } from '@/lib/sort'
 import { photoMax } from '@/lib/photo'
 import { toast } from '@/lib/toast'
 import { Badge, Empty, Field, Input, Modal, PageHead, Section, Select, Stat, Textarea } from '@/components/ui'
@@ -31,6 +32,9 @@ export default function Clients() {
   const { intent, clear } = useAdminNav()
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<Client | null>(null)
+  // v29: os clientes também podem ser vistos em lista (a escolha fica guardada)
+  const [view, setViewState] = useState<'cartoes' | 'lista'>(() => { try { return localStorage.getItem('chef-clientes-view') === 'lista' ? 'lista' : 'cartoes' } catch { return 'cartoes' } })
+  const setView = (v: 'cartoes' | 'lista') => { setViewState(v); try { localStorage.setItem('chef-clientes-view', v) } catch { /* sem armazenamento */ } }
   useEffect(() => {
     if (intent.clientId) { setEdit(db.clients.find((c) => c.id === intent.clientId) ?? null); clear() }
   }, [intent, db.clients, clear])
@@ -47,6 +51,8 @@ export default function Clients() {
   const rows = db.clients.map((c) => ({ c, h: clientHistory(db, c.name) }))
     .filter(({ c }) => !q.trim() || `${c.name} ${c.phone} ${c.email}`.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => (b.h.next || b.h.last).localeCompare(a.h.next || a.h.last) || a.c.name.localeCompare(b.c.name))
+
+  const listSort = useSort(rows, [({ c }) => c.name, ({ c }) => c.phone, ({ c }) => c.origin, ({ h }) => h.events.length, ({ h }) => h.spent, ({ h }) => h.next || null, ({ h }) => h.owed, null])
 
   const save = (c: Client) => {
     set((d) => ({ ...d, clients: d.clients.some((x) => x.id === c.id) ? d.clients.map((x) => (x.id === c.id ? c : x)) : [...d.clients, c] }))
@@ -69,11 +75,37 @@ export default function Clients() {
           <button className="btn btn-outline btn-sm" onClick={importAll}>Criar as fichas</button>
         </div>
       )}
-      <div className="relative mb-4 max-w-md">
-        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft" />
-        <input className="input pl-10" aria-label="Buscar cliente" placeholder="Buscar por nome, telefone ou e-mail" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative flex-1 min-w-[14rem] max-w-md">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft" />
+          <input className="input pl-10" aria-label="Buscar cliente" placeholder="Buscar por nome, telefone ou e-mail" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Modo de exibição">
+          <button onClick={() => setView('cartoes')} aria-pressed={view === 'cartoes'} className={`px-3 py-1 rounded-full text-sm inline-flex items-center gap-1.5 ${view === 'cartoes' ? 'bg-wine text-white' : 'text-ink-soft'}`}><LayoutGrid size={14} /> Cartões</button>
+          <button onClick={() => setView('lista')} aria-pressed={view === 'lista'} className={`px-3 py-1 rounded-full text-sm inline-flex items-center gap-1.5 ${view === 'lista' ? 'bg-wine text-white' : 'text-ink-soft'}`}><List size={14} /> Lista</button>
+        </div>
       </div>
-      {rows.length === 0 ? <div className="card"><Empty title={q ? 'Nenhum cliente encontrado' : 'Nenhum cliente ainda'} text="As fichas também são criadas sozinhas quando você registra um pedido do WhatsApp." /></div> : (
+      {rows.length === 0 ? <div className="card"><Empty title={q ? 'Nenhum cliente encontrado' : 'Nenhum cliente ainda'} text="As fichas também são criadas sozinhas quando você registra um pedido do WhatsApp." /></div> : view === 'lista' ? (
+        <div className="card overflow-x-auto">
+          <table className="rtable w-full md:min-w-[760px]">
+            <thead><tr>{listSort.th(0, 'Cliente')}{listSort.th(1, 'Telefone')}{listSort.th(2, 'Origem')}{listSort.th(3, 'Eventos', 'th text-right')}{listSort.th(4, 'Total em eventos', 'th text-right')}{listSort.th(5, 'Próximo evento')}{listSort.th(6, 'Saldo a receber', 'th text-right')}<th className="th" /></tr></thead>
+            <tbody>
+              {listSort.sorted.map(({ c, h }) => (
+                <tr key={c.id}>
+                  <td className="td"><button className="flex items-center gap-2.5 text-left font-medium hover:underline" onClick={() => setEdit(c)}><Avatar c={c} size="w-8 h-8" />{c.name}</button></td>
+                  <td className="td">{c.phone || '—'}</td>
+                  <td className="td">{c.origin || '—'}</td>
+                  <td className="td text-right tabular-nums">{h.events.length}</td>
+                  <td className="td text-right tabular-nums">{h.spent > 0 ? brl(h.spent) : '—'}</td>
+                  <td className="td">{h.next ? fmtDate(h.next) : '—'}</td>
+                  <td className="td text-right tabular-nums">{h.owed > 0 ? <b className="text-wine">{brl(h.owed)}</b> : '—'}</td>
+                  <td className="td text-right">{c.phone && <a className="btn btn-ghost btn-icon" aria-label={`WhatsApp de ${c.name}`} href={waTo(c.phone, `Olá, ${c.name.split(' ')[0]}! `)} target="_blank" rel="noopener"><MessageCircle size={17} /></a>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
         <ul className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
           {rows.map(({ c, h }) => (
             <li key={c.id} className="card p-4 relative hover:border-wine-200 transition-colors min-w-0">
