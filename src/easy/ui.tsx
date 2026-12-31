@@ -25,4 +25,6 @@ export function Box({ children, className = '' }: { children: ReactNode; classNa
 }
 /** Aceita 1.250,50 e também 25.5 */
 export const num = (s: string) => { const t = String(s).trim(); const n = parseFloat(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return Number.isFinite(n) ? n : 0 }
-export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+/** Passa um orçamento fechado da tela de Orçamento para a de Fatura ("Fazer fatura") */
+export const handoff = { quoteId: '' }
+export const cap =(s: string) => s.charAt(0).toUpperCase() + s.slice(1)
