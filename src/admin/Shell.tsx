@@ -1,7 +1,7 @@
 import Backup from './Backup'
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { NavCtx, type Intent } from './nav'
-import { LayoutDashboard, FileText, CalendarDays, Wallet, Boxes, Users, LogOut, Cloud, CloudOff, Bell, Contact, Menu, Moon, Search, Settings as Gear, Sun, Globe, Star, Plus, X, Sparkles } from 'lucide-react'
+import { LayoutDashboard, FileText, CalendarDays, Wallet, Boxes, Users, LogOut, Cloud, CloudOff, Bell, Contact, Menu, Moon, Search, Settings as Gear, Sun, Globe, Star, Plus, X, Sparkles, FolderOpen } from 'lucide-react'
 import { HatIcon, Logo } from '@/components/ui'
 import LeaveConfirm from '@/components/LeaveConfirm'
 import { activeGuard, useDirtyKeys } from '@/lib/leaveGuard'
@@ -17,6 +17,7 @@ import Alerts from './Alerts'
 import Clients from './Clients'
 import Dashboard from './Dashboard'
 import Docs, { DocTab } from './Docs'
+import Files from './Files'
 import Agenda from './Agenda'
 import Finance from './Finance'
 import Stock from './Stock'
@@ -29,6 +30,7 @@ const PAGES: Page[] = [
   { id: 'painel', label: 'Painel', short: 'Painel', icon: LayoutDashboard, el: Dashboard },
   { id: 'avisos', label: 'Avisos', short: 'Avisos', icon: Bell, el: Alerts },
   { id: 'docs', label: 'Comercial', short: 'Comercial', icon: FileText, el: Docs },
+  { id: 'arquivos', label: 'Arquivos', short: 'Arquivos', icon: FolderOpen, el: Files },
   { id: 'agenda', label: 'Agenda', short: 'Agenda', icon: CalendarDays, el: Agenda },
   { id: 'financeiro', label: 'Financeiro', short: 'Caixa', icon: Wallet, el: Finance },
   { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Contact, el: Clients },
@@ -37,7 +39,7 @@ const PAGES: Page[] = [
 ]
 const SETTINGS_PAGE: Page = { id: 'configuracoes', label: 'Configurações', short: 'Ajustes', icon: Gear, el: Settings }
 // No celular estas ficam no botão "Mais"
-const MORE = ['clientes', 'estoque', 'rh', 'configuracoes']
+const MORE = ['arquivos', 'clientes', 'estoque', 'rh', 'configuracoes']
 
 export const SYNC_LABEL: Record<SyncStatus, string> = { off: 'Só neste aparelho', syncing: 'Sincronizando…', ok: 'Sincronizado', offline: 'Sem internet: salvo no aparelho', error: 'Erro ao sincronizar' }
 function SyncIcon({ s, size = 18 }: { s: SyncStatus; size?: number }) {

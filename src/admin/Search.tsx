@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Boxes, CalendarDays, ChefHat, Contact, FileSignature, FileText, Megaphone, Receipt, Search as SearchIcon, ShoppingBag, Star, UtensilsCrossed, Wallet, Wrench, X, Users, Settings as Gear, Palette, MessageCirclePlus, HandCoins, Clock, Globe, DatabaseBackup } from 'lucide-react'
+import { Boxes, CalendarDays, ChefHat, Contact, FileSignature, FileText, Megaphone, Receipt, Search as SearchIcon, ShoppingBag, Star, UtensilsCrossed, Wallet, Wrench, X, Users, Settings as Gear, Palette, MessageCirclePlus, HandCoins, Clock, Globe, DatabaseBackup, FolderOpen } from 'lucide-react'
 import { useDB } from '@/lib/store'
 import { eventCatalog, frozenMenu } from '@/lib/library'
 import { fmtDate, TODAY } from '@/lib/utils'
@@ -26,6 +26,7 @@ const TOOLS: Tool[] = [
   { t: 'Caixa: entradas e saídas', s: 'Financeiro', k: 'financeiro caixa entrada saida lancamento despesa receita', icon: Wallet, page: 'financeiro' },
   { t: 'Registrar recebimento de cliente', s: 'Financeiro · pagamentos', k: 'recebimento pagamento cliente pagou entrada saldo', icon: HandCoins, page: 'financeiro', intent: { tab: 'pag' } },
   { t: 'Contas a pagar', s: 'Financeiro', k: 'contas pagar luz agua boleto', icon: Wallet, page: 'financeiro' },
+  { t: 'Arquivos por cliente', s: 'Pastas com orçamentos e faturas de cada cliente', k: 'arquivos pastas explorador documentos cliente orcamentos faturas concluidos', icon: FolderOpen, page: 'arquivos' },
   { t: 'Estoque de materiais', s: 'Pratos, talheres, taças', k: 'estoque materiais loucas pratos talheres tacas copos reserva', icon: Boxes, page: 'estoque' },
   { t: 'Registrar ponto de colaborador', s: 'Gestão RH · ponto', k: 'ponto colaborador funcionario horas entrada saida registrar', icon: Clock, page: 'rh', intent: { tab: 'ponto' } },
   { t: 'Pagar colaborador', s: 'Gestão RH · pagamentos (pode pagar várias vezes no mês)', k: 'pagar pagamento colaborador funcionario freelancer diaria adiantamento', icon: Users, page: 'rh', intent: { tab: 'fech' } },
